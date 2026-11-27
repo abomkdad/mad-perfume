@@ -34,10 +34,10 @@
   </iframe>
   <div id="camv">
     <video id="camVid" playsinline autoplay muted></video>
-    <div id="camGuide"><span>حط اسم المنتج جوّا المربع</span></div>
+    <div id="camGuide"><span>حط كود العلبة (متل P107) جوّا المربع</span></div>
     <div class="ovb"><button id="camCancel">إلغاء</button><button id="camShot" class="pri">📸 صوّر</button></div>
   </div>
-  <div id="busy">جاري قراءة الاسم...</div>
+  <div id="busy">جاري قراءة الكود...</div>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script>
     var stream = null, src = null, OCR = null, ocrLoading = null, liveTimer = null, liveBusy = false;
@@ -45,7 +45,7 @@
     function getOCR() {
       if (OCR) return Promise.resolve(OCR);
       if (ocrLoading) return ocrLoading;
-      ocrLoading = Tesseract.createWorker('eng').then(function (w) { OCR = w; return w; }).catch(function (e) { ocrLoading = null; throw e; });
+      ocrLoading = Tesseract.createWorker('eng').then(function (w) { return w.setParameters({ tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -' }).then(function () { OCR = w; return w; }, function () { OCR = w; return w; }); }).catch(function (e) { ocrLoading = null; throw e; });
       return ocrLoading;
     }
     function send(msg) { try { if (src) src.postMessage(msg, '*'); } catch (e) {} }
@@ -87,7 +87,7 @@
       if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { send({ mad: 'camFail' }); return; }
       $('camv').style.display = 'block';
       navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
-        .then(function (s) { stream = s; var v = $('camVid'); v.srcObject = s; var p = v.play(); if (p && p.catch) p.catch(function () {}); setLabel('حط اسم المنتج جوّا المربع واكبس 📸 صوّر'); })
+        .then(function (s) { stream = s; var v = $('camVid'); v.srcObject = s; var p = v.play(); if (p && p.catch) p.catch(function () {}); setLabel('حط كود العلبة (متل P107) جوّا المربع واكبس 📸 صوّر'); })
         .catch(function () { closeCam(); send({ mad: 'camFail' }); });
     }
     function cropCanvas(srcEl, x, y, w, h) {
