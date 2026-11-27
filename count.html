@@ -11,9 +11,17 @@
   <title>جرد سريع</title>
   <style>
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0f1115;overscroll-behavior:none}
+    html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0f1115;overscroll-behavior:none;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
     body{position:fixed;inset:0;touch-action:manipulation;padding-top:env(safe-area-inset-top,0px)}
     iframe{display:block;width:100%;height:100%;border:0;background:#0f1115}
+    #camv{position:fixed;inset:0;background:#000;z-index:20;display:none}
+    #camVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+    #camGuide{position:absolute;left:7%;width:86%;top:36%;height:18%;border:3px solid #f97316;border-radius:10px;box-shadow:0 0 0 3000px rgba(0,0,0,.5)}
+    #camGuide span{position:absolute;top:-36px;left:0;right:0;text-align:center;color:#fff;font-weight:700;font-size:15px}
+    .ovb{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:10px;right:10px;display:flex;gap:8px}
+    .ovb button{flex:1;padding:15px 0;border:0;border-radius:12px;background:#262a33;color:#fff;font-size:17px;font-weight:700;font-family:inherit}
+    .ovb button.pri{background:#f97316}
+    #busy{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;color:#fff;font-size:20px;font-weight:700;z-index:30}
   </style>
 </head>
 <body>
@@ -22,7 +30,77 @@
     title="جرد سريع"
     src="https://script.google.com/macros/s/AKfycbzWptAId0xxgzuRAGolnjmEzwiRhILvhwW9cVL9l24kjmaUcq3w60P9mjc0yHSfGf6wDw/exec?page=count"
     loading="eager"
-    allow="clipboard-read; clipboard-write">
+    allow="camera; clipboard-read; clipboard-write">
   </iframe>
+  <div id="camv">
+    <video id="camVid" playsinline autoplay muted></video>
+    <div id="camGuide"><span>حط اسم المنتج جوّا المربع</span></div>
+    <div class="ovb"><button id="camCancel">إلغاء</button><button id="camShot" class="pri">📸 صوّر</button></div>
+  </div>
+  <div id="busy">جاري قراءة الاسم...</div>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script>
+    var stream = null, src = null, OCR = null, ocrLoading = null;
+    function $(i) { return document.getElementById(i); }
+    function getOCR() {
+      if (OCR) return Promise.resolve(OCR);
+      if (ocrLoading) return ocrLoading;
+      ocrLoading = Tesseract.createWorker('eng').then(function (w) { OCR = w; return w; }).catch(function (e) { ocrLoading = null; throw e; });
+      return ocrLoading;
+    }
+    function send(msg) { try { if (src) src.postMessage(msg, '*'); } catch (e) {} }
+    function closeCam() {
+      $('camv').style.display = 'none';
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    }
+    function openCam() {
+      getOCR().catch(function () {});
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { send({ mad: 'camFail' }); return; }
+      $('camv').style.display = 'block';
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+        .then(function (s) { stream = s; var v = $('camVid'); v.srcObject = s; var p = v.play(); if (p && p.catch) p.catch(function () {}); })
+        .catch(function () { closeCam(); send({ mad: 'camFail' }); });
+    }
+    function cropCanvas(srcEl, x, y, w, h) {
+      x = Math.max(0, x); y = Math.max(0, y); w = Math.max(10, w); h = Math.max(10, h);
+      var k = Math.min(3, Math.max(1, 1200 / w)), c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(srcEl, x, y, w, h, 0, 0, c.width, c.height); return c;
+    }
+    function fullCanvas(srcEl, sw, sh) {
+      var fs = Math.min(1, 1800 / Math.max(sw, sh)), c = document.createElement('canvas');
+      c.width = Math.round(sw * fs); c.height = Math.round(sh * fs);
+      c.getContext('2d').drawImage(srcEl, 0, 0, c.width, c.height); return c;
+    }
+    function shoot() {
+      var v = $('camVid'), vw = v.videoWidth, vh = v.videoHeight;
+      if (!vw) return;
+      var er = v.getBoundingClientRect(), gr = $('camGuide').getBoundingClientRect();
+      var sc = Math.max(er.width / vw, er.height / vh), ox = (er.width - vw * sc) / 2, oy = (er.height - vh * sc) / 2;
+      var crop = cropCanvas(v, (gr.left - er.left - ox) / sc, (gr.top - er.top - oy) / sc, gr.width / sc, gr.height / sc);
+      var full = fullCanvas(v, vw, vh);
+      closeCam();
+      $('busy').style.display = 'flex';
+      getOCR().then(function (w) { return w.recognize(crop); }).then(function (r) {
+        $('busy').style.display = 'none';
+        send({ mad: 'scan', text: (r && r.data && r.data.text) || '' });
+        return getOCR().then(function (w) { return w.recognize(full); }).then(function (r2) {
+          send({ mad: 'scanFull', text: (r2 && r2.data && r2.data.text) || '' });
+        });
+      }).catch(function (e) { $('busy').style.display = 'none'; send({ mad: 'scanErr', text: String((e && e.message) || e) }); });
+    }
+    $('camCancel').onclick = closeCam;
+    $('camShot').onclick = shoot;
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || d.mad !== 'openCam') return;
+      if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin) && e.origin !== 'https://script.google.com') return;
+      src = e.source;
+      send({ mad: 'camAck' });
+      openCam();
+    });
+    setTimeout(function () { getOCR().catch(function () {}); }, 3000);
+  </script>
 </body>
 </html>
