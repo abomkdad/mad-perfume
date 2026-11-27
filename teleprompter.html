@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>MAD Audio Teleprompter</title>
+<style>
+  :root{--bg:#000;--fg:#fff;--muted:#8a8a8a;--accent:#1e6bff;--red:#ff3b30;--panel:#141414;--line:#2a2a2a}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,sans-serif}
+  body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line)}
+  header b{font-size:16px;letter-spacing:.5px}
+  #timer{font-variant-numeric:tabular-nums;font-size:18px;display:flex;align-items:center;gap:8px}
+  #dot{width:10px;height:10px;border-radius:50%;background:var(--muted)}
+  #dot.rec{background:var(--red);animation:blink 1s infinite}
+  #dot.pause{background:#ffcc00}
+  @keyframes blink{50%{opacity:.25}}
+  /* editor */
+  #editor{flex:1;display:flex;flex-direction:column;padding:14px;gap:10px}
+  #script{flex:1;width:100%;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:18px;line-height:1.6;resize:none;font-family:inherit}
+  /* prompter */
+  #prompter{flex:1;position:relative;overflow:hidden;display:none}
+  #scroller{position:absolute;inset:0;overflow-y:scroll;-webkit-overflow-scrolling:touch;padding:45vh 22px 70vh}
+  #text{white-space:pre-wrap;line-height:1.55;font-weight:600;text-align:right}
+  #guide{position:absolute;left:0;right:0;top:38%;height:0;border-top:2px dashed rgba(30,107,255,.55);pointer-events:none}
+  #guide:before{content:"◀";position:absolute;right:4px;top:-13px;color:var(--accent);font-size:16px}
+  /* controls */
+  .bar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);flex-wrap:wrap;align-items:center;background:#0a0a0a}
+  button{flex:1;min-width:0;border:0;border-radius:12px;padding:14px 8px;font-size:16px;font-weight:700;font-family:inherit;color:#fff;background:#262626}
+  button:active{opacity:.7}
+  button:disabled{opacity:.35}
+  .primary{background:var(--accent)}
+  .danger{background:var(--red)}
+  .row{display:flex;align-items:center;gap:10px;width:100%;font-size:14px;color:var(--muted)}
+  .row input[type=range]{flex:1;accent-color:var(--accent)}
+  .row span.v{min-width:34px;text-align:center;color:#fff}
+  #recordings{padding:0 12px 10px;display:flex;flex-direction:column;gap:8px;max-height:30vh;overflow:auto}
+  .rec-item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+  .rec-item audio{width:100%}
+  .rec-item .acts{display:flex;gap:8px}
+  .rec-item .acts a,.rec-item .acts button{flex:1;text-align:center;text-decoration:none;color:#fff;background:#262626;border-radius:10px;padding:10px;font-size:14px;font-weight:700}
+  #msg{color:#ffcc00;font-size:13px;padding:0 14px;min-height:0}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<header>
+  <b>MAD Teleprompter</b>
+  <div id="timer"><span id="dot"></span><span id="time">00:00</span></div>
+</header>
+
+<div id="msg"></div>
+
+<!-- شاشة كتابة السكريبت -->
+<section id="editor">
+  <textarea id="script" placeholder="الصق السكريبت هنا..."></textarea>
+  <div class="row">حجم الخط <input type="range" id="sizeE" min="24" max="72" value="40"><span class="v" id="sizeEv">40</span></div>
+  <div class="row">السرعة <input type="range" id="speedE" min="1" max="20" value="6"><span class="v" id="speedEv">6</span></div>
+</section>
+
+<!-- شاشة القراءة -->
+<section id="prompter">
+  <div id="scroller"><div id="text"></div></div>
+  <div id="guide"></div>
+</section>
+
+<div id="recordings"></div>
+
+<div class="bar" id="liveControls" style="display:none">
+  <div class="row">السرعة <input type="range" id="speed" min="1" max="20" value="6"><span class="v" id="speedv">6</span></div>
+  <div class="row">الخط <input type="range" id="size" min="24" max="72" value="40"><span class="v" id="sizev">40</span></div>
+</div>
+
+<div class="bar">
+  <button id="btnStart" class="danger">● بدء التسجيل</button>
+  <button id="btnPause" class="hidden">⏸ إيقاف مؤقت</button>
+  <button id="btnUndo" class="hidden" style="background:#7a1f1a">↶ حذف آخر مقطع</button>
+  <button id="btnScroll" class="hidden">▶ تحريك</button>
+  <button id="btnStop" class="hidden primary">■ إنهاء</button>
+  <button id="btnEdit" class="hidden">✎ السكريبت</button>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const scriptEl=$('script'), textEl=$('text'), scroller=$('scroller');
+  const editor=$('editor'), prompter=$('prompter'), live=$('liveControls');
+  const btnStart=$('btnStart'), btnPause=$('btnPause'), btnStop=$('btnStop'), btnScroll=$('btnScroll'), btnEdit=$('btnEdit');
+  const dot=$('dot'), timeEl=$('time'), msg=$('msg'), list=$('recordings');
+
+  // ---------- حفظ محلي ----------
+  const store = {
+    get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},
+    set(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+  };
+  scriptEl.value = store.get('mad_tp_script','');
+  let speed = +store.get('mad_tp_speed',6), size = +store.get('mad_tp_size',40);
+  scriptEl.addEventListener('input',()=>store.set('mad_tp_script',scriptEl.value));
+
+  function syncSliders(){
+    ['speed','speedE'].forEach(id=>{$(id).value=speed;$(id+'v').textContent=speed});
+    ['size','sizeE'].forEach(id=>{$(id).value=size;$(id+'v').textContent=size});
+    textEl.style.fontSize=size+'px';
+    store.set('mad_tp_speed',speed);store.set('mad_tp_size',size);
+  }
+  ['speed','speedE'].forEach(id=>$(id).addEventListener('input',e=>{speed=+e.target.value;syncSliders()}));
+  ['size','sizeE'].forEach(id=>$(id).addEventListener('input',e=>{size=+e.target.value;syncSliders()}));
+  syncSliders();
+
+  function say(t){msg.textContent=t||'';msg.style.padding=t?'8px 14px':'0 14px'}
+
+  // ---------- التحريك التلقائي ----------
+  let scrolling=false, raf=null, last=0, acc=0, touching=false;
+  function tick(ts){
+    if(!scrolling){raf=null;return}
+    if(last){
+      const dt=(ts-last)/1000;
+      if(!touching){
+        acc += speed*9*dt;           // بكسل/ثانية
+        if(acc>=1){const p=Math.floor(acc);scroller.scrollTop+=p;acc-=p}
+      }
+    }
+    last=ts; raf=requestAnimationFrame(tick);
+  }
+  function setScroll(on){
+    scrolling=on; btnScroll.textContent=on?'⏸ إيقاف التحريك':'▶ تحريك';
+    if(on&&!raf){last=0;raf=requestAnimationFrame(tick)}
+  }
+  btnScroll.onclick=()=>setScroll(!scrolling);
+  // سحب بالإصبع: نوقف التقدّم أثناء اللمس فقط
+  scroller.addEventListener('touchstart',()=>{touching=true},{passive:true});
+  scroller.addEventListener('touchend',()=>{touching=false;last=0},{passive:true});
+  scroller.addEventListener('mousedown',()=>{touching=true});
+  window.addEventListener('mouseup',()=>{touching=false;last=0});
+
+  // ---------- شاشة إبقاء الشاشة مضاءة ----------
+  let wakeLock=null;
+  async function keepAwake(on){
+    try{
+      if(on&&'wakeLock' in navigator){wakeLock=await navigator.wakeLock.request('screen')}
+      else if(!on&&wakeLock){await wakeLock.release();wakeLock=null}
+    }catch(e){}
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&session)keepAwake(true)});
+
+  // ---------- المؤقت ----------
+  let elapsed=0, tStart=0, tInt=null;
+  function fmt(ms){const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+  function timerRun(on){
+    if(on){tStart=Date.now();tInt=setInterval(()=>timeEl.textContent=fmt(elapsed+Date.now()-tStart),250)}
+    else{if(tInt){clearInterval(tInt);tInt=null;elapsed+=Date.now()-tStart}timeEl.textContent=fmt(elapsed)}
+  }
+
+  // ---------- التسجيل (مقاطع: كل إيقاف مؤقت يقفل مقطع) ----------
+  const btnUndo=$('btnUndo');
+  let stream=null, recorder=null, chunks=[], mime='', segments=[], segScroll=0, actx=null, session=false;
+  function pickMime(){
+    const c=['audio/mp4','audio/mp4;codecs=mp4a.40.2','audio/aac','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
+    if(!window.MediaRecorder)return '';
+    for(const m of c){try{if(MediaRecorder.isTypeSupported(m))return m}catch(e){}}
+    return '';
+  }
+  function extFor(m){return /wav/.test(m)?'wav':/mp4|aac/.test(m)?'m4a':/ogg/.test(m)?'ogg':'webm'}
+
+  function showMode(rec){
+    editor.style.display=rec?'none':'flex';
+    prompter.style.display=rec?'block':'none';
+    live.style.display=rec?'flex':'none';
+    btnStart.classList.toggle('hidden',rec);
+    [btnPause,btnStop,btnScroll].forEach(b=>b.classList.toggle('hidden',!rec));
+    btnUndo.classList.add('hidden');
+    btnEdit.classList.add('hidden');
+    list.style.display=rec?'none':'flex';
+  }
+  function refreshUndo(){
+    const paused = session && !recorder;
+    btnUndo.classList.toggle('hidden', !(paused && segments.length));
+    btnUndo.textContent='↶ حذف آخر مقطع ('+segments.length+')';
+  }
+
+  // يبدأ مقطع جديد
+  function startSegment(){
+    chunks=[];
+    try{recorder=mime?new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:128000}):new MediaRecorder(stream)}
+    catch(e){recorder=new MediaRecorder(stream)}
+    if(!mime)mime=recorder.mimeType||'audio/mp4';
+    segScroll=scroller.scrollTop;
+    const myChunks=chunks, startScroll=segScroll;
+    recorder.ondataavailable=e=>{if(e.data&&e.data.size)myChunks.push(e.data)};
+    recorder._meta={chunks:myChunks,scroll:startScroll};
+    recorder.start(1000);
+    tStart=Date.now();
+    tInt=setInterval(()=>timeEl.textContent=fmt(elapsed+Date.now()-tStart),250);
+  }
+  // يقفل المقطع الحالي ويضيفه للقائمة
+  function endSegment(){
+    return new Promise(res=>{
+      const r=recorder; if(!r){res();return}
+      const meta=r._meta, dur=Date.now()-tStart;
+      clearInterval(tInt);tInt=null;
+      r.onstop=()=>{
+        const blob=new Blob(meta.chunks,{type:(r.mimeType||mime).split(';')[0]});
+        if(blob.size) {segments.push({blob,dur,scroll:meta.scroll}); elapsed+=dur;}
+        timeEl.textContent=fmt(elapsed);
+        res();
+      };
+      recorder=null;
+      try{r.stop()}catch(e){res()}
+    });
+  }
+
+  btnStart.onclick=async()=>{
+    say('');
+    const txt=scriptEl.value.trim();
+    if(!txt){say('الصق السكريبت أولاً.');return}
+    if(!window.isSecureContext){say('الميكروفون يحتاج رابط HTTPS.');return}
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){say('هذا المتصفح لا يدعم التسجيل. استعمل Safari محدّث.');return}
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(AC&&!actx)actx=new AC();
+      if(actx&&actx.state==='suspended')actx.resume();
+    }catch(e){}
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false});
+    }catch(e){say('لم يُسمح باستخدام الميكروفون: '+(e.name||e));return}
+    mime=pickMime();
+    segments=[];elapsed=0;session=true;
+    textEl.textContent=txt;
+    scroller.scrollTop=0;
+    dot.className='rec';
+    btnPause.textContent='⏸ إيقاف مؤقت';
+    showMode(true);
+    startSegment();
+    setScroll(true);
+    keepAwake(true);
+  };
+
+  let busy=false;
+  btnPause.onclick=async()=>{
+    if(!session||busy)return;
+    busy=true;
+    if(recorder){
+      setScroll(false);
+      await endSegment();
+      dot.className='pause';btnPause.textContent='▶ استئناف';
+    }else{
+      startSegment();setScroll(true);
+      dot.className='rec';btnPause.textContent='⏸ إيقاف مؤقت';
+    }
+    refreshUndo();
+    busy=false;
+  };
+
+  btnUndo.onclick=()=>{
+    if(recorder||!segments.length)return;
+    const seg=segments.pop();
+    elapsed=Math.max(0,elapsed-seg.dur);
+    timeEl.textContent=fmt(elapsed);
+    scroller.scrollTop=seg.scroll;   // يرجع النص لبداية المقطع المحذوف
+    say('انحذف آخر مقطع. اضغط استئناف وأعد القراءة من الخط الأزرق.');
+    setTimeout(()=>say(''),3000);
+    refreshUndo();
+  };
+
+  btnStop.onclick=async()=>{
+    if(!session||busy)return;
+    busy=true;
+    setScroll(false);
+    if(recorder)await endSegment();
+    session=false;
+    if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+    keepAwake(false);
+    dot.className='';
+    showMode(false);
+    const segs=segments;segments=[];
+    busy=false;
+    if(!segs.length){say('ما في تسجيل محفوظ.');return}
+    if(segs.length===1){addRecording(segs[0].blob,elapsed,mime);return}
+    say('جاري دمج المقاطع...');
+    try{
+      const wav=await mergeToWav(segs);
+      say('');addRecording(wav,elapsed,'audio/wav');
+    }catch(e){
+      say('ما قدرت أدمج المقاطع، نزّلتها لك كل مقطع لحاله.');
+      segs.forEach(s=>addRecording(s.blob,s.dur,mime));
+    }
+  };
+
+  // دمج المقاطع في ملف WAV واحد
+  async function mergeToWav(segs){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!actx)actx=new AC();
+    const bufs=[];
+    for(const s of segs){
+      const ab=await s.blob.arrayBuffer();
+      const b=await new Promise((ok,bad)=>{const p=actx.decodeAudioData(ab,ok,bad);if(p&&p.catch)p.catch(bad)});
+      bufs.push(b);
+    }
+    const sr=bufs[0].sampleRate;
+    const total=bufs.reduce((n,b)=>n+b.length,0);
+    const pcm=new Float32Array(total);let off=0;
+    for(const b of bufs){
+      const ch0=b.getChannelData(0);
+      if(b.numberOfChannels>1){const ch1=b.getChannelData(1);for(let i=0;i<ch0.length;i++)pcm[off+i]=(ch0[i]+ch1[i])/2}
+      else pcm.set(ch0,off);
+      off+=b.length;
+    }
+    const buf=new ArrayBuffer(44+total*2),v=new DataView(buf);
+    const w=(o,str)=>{for(let i=0;i<str.length;i++)v.setUint8(o+i,str.charCodeAt(i))};
+    w(0,'RIFF');v.setUint32(4,36+total*2,true);w(8,'WAVE');w(12,'fmt ');
+    v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+    w(36,'data');v.setUint32(40,total*2,true);
+    for(let i=0,o=44;i<total;i++,o+=2){const x=Math.max(-1,Math.min(1,pcm[i]));v.setInt16(o,x<0?x*0x8000:x*0x7FFF,true)}
+    return new Blob([buf],{type:'audio/wav'});
+  }
+
+  let count=0;
+  function addRecording(blob,dur,type){
+    count++;
+    const url=URL.createObjectURL(blob);
+    const d=new Date();
+    const stamp=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'-'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0');
+    const name='MAD-voice-'+stamp+'.'+extFor(type||mime);
+    const item=document.createElement('div');item.className='rec-item';
+    item.innerHTML='<div style="font-size:14px">تسجيل '+count+' — '+fmt(dur)+'</div>';
+    const audio=document.createElement('audio');audio.controls=true;audio.src=url;audio.preload='metadata';
+    const acts=document.createElement('div');acts.className='acts';
+    const dl=document.createElement('a');dl.href=url;dl.download=name;dl.textContent='⬇ تنزيل';
+    acts.appendChild(dl);
+    if(navigator.canShare){
+      try{
+        const f=new File([blob],name,{type:blob.type});
+        if(navigator.canShare({files:[f]})){
+          const sh=document.createElement('button');sh.textContent='↗ مشاركة / حفظ';
+          sh.onclick=()=>navigator.share({files:[f],title:name}).catch(()=>{});
+          acts.appendChild(sh);
+        }
+      }catch(e){}
+    }
+    const del=document.createElement('button');del.textContent='🗑 حذف';
+    del.onclick=()=>{URL.revokeObjectURL(url);item.remove()};
+    acts.appendChild(del);
+    item.appendChild(audio);item.appendChild(acts);
+    list.prepend(item);
+  }
+
+  window.addEventListener('beforeunload',e=>{
+    if(session||list.children.length){e.preventDefault();e.returnValue=''}
+  });
+})();
+</script>
+</body>
+</html>
