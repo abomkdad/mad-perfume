@@ -171,6 +171,91 @@
       pointer-events:none;
     }
 
+    .btn.scan{
+      background:#f59e0b;
+      color:#1c1002;
+      border-color:#d97706;
+      font-size:15px;
+      font-weight:900;
+    }
+
+    .scanner{
+      position:fixed;
+      inset:0;
+      z-index:50;
+      background:#000;
+      display:none;
+    }
+
+    .scanner.open{ display:block; }
+
+    .scanner video{
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      object-fit:cover;
+    }
+
+    .scan-box{
+      position:absolute;
+      top:50%;
+      left:50%;
+      width:min(72vw,300px);
+      height:min(72vw,300px);
+      transform:translate(-50%,-50%);
+      border:3px solid #22c55e;
+      border-radius:18px;
+      box-shadow:0 0 0 100vmax rgba(0,0,0,.45);
+    }
+
+    .scan-box.hit{ border-color:#facc15; }
+
+    .scan-top{
+      position:absolute;
+      top:0; right:0; left:0;
+      padding:calc(var(--safe-top) + 12px) 14px 12px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      z-index:2;
+    }
+
+    .scan-msg{
+      position:absolute;
+      right:0; left:0;
+      bottom:calc(var(--safe-bottom) + 28px);
+      text-align:center;
+      font-size:17px;
+      font-weight:800;
+      color:#fff;
+      text-shadow:0 1px 4px #000;
+      padding:0 16px;
+      z-index:2;
+    }
+
+    .scan-close{
+      font-size:18px;
+      min-height:48px;
+      padding:10px 18px;
+    }
+
+    .toast{
+      position:fixed;
+      right:50%;
+      transform:translateX(50%);
+      top:calc(var(--header-h) + var(--safe-top) + 14px);
+      z-index:60;
+      background:#22c55e;
+      color:#052e16;
+      font-weight:900;
+      font-size:16px;
+      padding:10px 16px;
+      border-radius:999px;
+      display:none;
+    }
+
     @media (max-width:640px){
       :root{
         --header-h:60px;
@@ -230,6 +315,10 @@
           فتح مباشر
         </a>
 
+        <button class="btn scan" type="button" onclick="openScanner()">
+          📷 مسح
+        </button>
+
         <button class="btn primary" type="button" onclick="reloadFrame()">
           تحديث
         </button>
@@ -252,7 +341,135 @@
     </main>
   </div>
 
+  <div class="scanner" id="scanner">
+    <video id="scanVideo" playsinline muted autoplay></video>
+    <div class="scan-box" id="scanBox"></div>
+    <div class="scan-top">
+      <div class="title">امسح الباركود / QR / Data Matrix</div>
+      <button class="btn scan-close" type="button" onclick="closeScanner()">✕ إغلاق</button>
+    </div>
+    <div class="scan-msg" id="scanMsg">جاري تشغيل الكاميرا...</div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="/assets/scan/barcode-detector.js"></script>
   <script>
+    // ===== مسح الباركود / QR / Data Matrix وإرساله لخانة البحث =====
+    var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
+    var SCAN_FORMATS = ['data_matrix', 'qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+
+    function getDetector() {
+      if (scanDetector) return scanDetector;
+      var api = window.BarcodeDetectionAPI;
+      if (api && api.setZXingModuleOverrides) {
+        api.setZXingModuleOverrides({
+          locateFile: function (path, prefix) {
+            return path.endsWith('.wasm') ? '/assets/scan/zxing_reader.wasm' : prefix + path;
+          }
+        });
+      }
+      var Ctor = api && api.BarcodeDetector ? api.BarcodeDetector : window.BarcodeDetector;
+      scanDetector = new Ctor({ formats: SCAN_FORMATS });
+      return scanDetector;
+    }
+
+    // يستخرج الباركود (EAN) من Data Matrix الطبي/GS1، وإلا يرجع النص كما هو
+    function extractCode(raw) {
+      var s = String(raw || '').replace(/[\u001d\u0000]/g, '|').trim();
+      s = s.replace(/^\]d2|^\]Q3|^\]C1/, '');
+      var m = s.match(/\(01\)\s*(\d{14})/) || s.match(/^\|?01(\d{14})/);
+      var code = m ? m[1] : s;
+      if (/^\d{14}$/.test(code) && code.charAt(0) === '0') code = code.slice(1);
+      return code;
+    }
+
+    function postToFrames(win, msg, depth) {
+      try { win.postMessage(msg, '*'); } catch (e) {}
+      if (depth <= 0) return;
+      try {
+        for (var i = 0; i < win.frames.length; i++) postToFrames(win.frames[i], msg, depth - 1);
+      } catch (e) {}
+    }
+
+    function sendToSearch(code) {
+      var f = document.getElementById('appFrame');
+      postToFrames(f.contentWindow, { type: 'mad-scan', code: code }, 3);
+      showToast('🔎 ' + code);
+    }
+
+    function showToast(t) {
+      var el = document.getElementById('toast');
+      el.textContent = t;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(function () { el.style.display = 'none'; }, 2200);
+    }
+
+    async function openScanner() {
+      var sc = document.getElementById('scanner');
+      var msg = document.getElementById('scanMsg');
+      document.getElementById('scanBox').classList.remove('hit');
+      sc.classList.add('open');
+      msg.textContent = 'جاري تشغيل الكاميرا...';
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        });
+        var v = document.getElementById('scanVideo');
+        v.srcObject = scanStream;
+        await v.play();
+        try {
+          var track = scanStream.getVideoTracks()[0];
+          var caps = track.getCapabilities ? track.getCapabilities() : {};
+          if (caps.focusMode && caps.focusMode.indexOf('continuous') !== -1) {
+            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+          }
+        } catch (e) {}
+        msg.textContent = 'وجّه الكاميرا على الكود داخل المربع';
+        getDetector();
+        scanLoop();
+      } catch (err) {
+        msg.textContent = 'ما قدرنا نفتح الكاميرا. اسمح للكاميرا من إعدادات Safari وجرّب مرة ثانية.';
+      }
+    }
+
+    function scanLoop() {
+      scanTimer = setTimeout(async function () {
+        if (!scanStream) return;
+        var v = document.getElementById('scanVideo');
+        if (!scanBusy && v.readyState >= 2) {
+          scanBusy = true;
+          try {
+            var res = await getDetector().detect(v);
+            if (res && res.length) {
+              var code = extractCode(res[0].rawValue);
+              if (code) {
+                document.getElementById('scanBox').classList.add('hit');
+                if (navigator.vibrate) navigator.vibrate(80);
+                closeScanner();
+                sendToSearch(code);
+                scanBusy = false;
+                return;
+              }
+            }
+          } catch (e) {}
+          scanBusy = false;
+        }
+        scanLoop();
+      }, 120);
+    }
+
+    function closeScanner() {
+      clearTimeout(scanTimer);
+      if (scanStream) scanStream.getTracks().forEach(function (t) { t.stop(); });
+      scanStream = null;
+      document.getElementById('scanVideo').srcObject = null;
+      document.getElementById('scanner').classList.remove('open');
+    }
+
     function reloadFrame() {
       const f = document.getElementById('appFrame');
       const currentSrc = f.src;
