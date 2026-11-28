@@ -85,6 +85,7 @@
   <button id="btnEdit" class="hidden">✎ السكريبت</button>
 </div>
 
+<script src="assets/lame.min.js"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -165,7 +166,7 @@
     for(const m of c){try{if(MediaRecorder.isTypeSupported(m))return m}catch(e){}}
     return '';
   }
-  function extFor(m){return /wav/.test(m)?'wav':/mp4|aac/.test(m)?'m4a':/ogg/.test(m)?'ogg':'webm'}
+  function extFor(m){return /mpeg|mp3/.test(m)?'mp3':/wav/.test(m)?'wav':/mp4|aac/.test(m)?'m4a':/ogg/.test(m)?'ogg':'webm'}
 
   function showMode(rec){
     editor.style.display=rec?'none':'flex';
@@ -280,19 +281,22 @@
     const segs=segments;segments=[];
     busy=false;
     if(!segs.length){say('ما في تسجيل محفوظ.');return}
-    if(segs.length===1){addRecording(segs[0].blob,elapsed,mime);return}
-    say('جاري دمج المقاطع...');
+    say('جاري تجهيز ملف MP3...');
     try{
-      const wav=await mergeToWav(segs);
-      say('');addRecording(wav,elapsed,'audio/wav');
+      const {pcm,sr}=await decodeAll(segs);
+      let out;
+      try{ out=await encodeMp3(pcm,sr); }
+      catch(e){ out=encodeWav(pcm,sr); say('ما قدرت أعمل MP3، جهزته WAV.'); }
+      if(out.type==='audio/mpeg')say('');
+      addRecording(out,elapsed,out.type);
     }catch(e){
       say('ما قدرت أدمج المقاطع، نزّلتها لك كل مقطع لحاله.');
       segs.forEach(s=>addRecording(s.blob,s.dur,mime));
     }
   };
 
-  // دمج المقاطع في ملف WAV واحد
-  async function mergeToWav(segs){
+  // فك كل المقاطع ودمجها في صوت واحد
+  async function decodeAll(segs){
     const AC=window.AudioContext||window.webkitAudioContext;
     if(!actx)actx=new AC();
     const bufs=[];
@@ -310,13 +314,37 @@
       else pcm.set(ch0,off);
       off+=b.length;
     }
+    return {pcm,sr};
+  }
+  function toInt16(pcm){
+    const o=new Int16Array(pcm.length);
+    for(let i=0;i<pcm.length;i++){const x=Math.max(-1,Math.min(1,pcm[i]));o[i]=x<0?x*0x8000:x*0x7FFF}
+    return o;
+  }
+  // ترميز MP3 (192kbps مونو)
+  async function encodeMp3(pcm,sr){
+    if(!window.lamejs)throw new Error('no lame');
+    const ok=[32000,44100,48000,16000,22050,24000];
+    if(ok.indexOf(sr)<0)throw new Error('rate');
+    const enc=new lamejs.Mp3Encoder(1,sr,192);
+    const s16=toInt16(pcm), out=[], blk=1152;
+    for(let i=0;i<s16.length;i+=blk){
+      const d=enc.encodeBuffer(s16.subarray(i,i+blk));
+      if(d.length)out.push(new Uint8Array(d));
+      if(i%(blk*400)===0)await new Promise(r=>setTimeout(r,0));  // لا تجمّد الشاشة
+    }
+    const end=enc.flush(); if(end.length)out.push(new Uint8Array(end));
+    return new Blob(out,{type:'audio/mpeg'});
+  }
+  function encodeWav(pcm,sr){
+    const s16=toInt16(pcm),total=s16.length;
     const buf=new ArrayBuffer(44+total*2),v=new DataView(buf);
     const w=(o,str)=>{for(let i=0;i<str.length;i++)v.setUint8(o+i,str.charCodeAt(i))};
     w(0,'RIFF');v.setUint32(4,36+total*2,true);w(8,'WAVE');w(12,'fmt ');
     v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
     v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
     w(36,'data');v.setUint32(40,total*2,true);
-    for(let i=0,o=44;i<total;i++,o+=2){const x=Math.max(-1,Math.min(1,pcm[i]));v.setInt16(o,x<0?x*0x8000:x*0x7FFF,true)}
+    new Int16Array(buf,44).set(s16);
     return new Blob([buf],{type:'audio/wav'});
   }
 
