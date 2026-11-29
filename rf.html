@@ -52,13 +52,13 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     }
 
     var scanPurpose = '';
-    var SCAN_TITLES = { '': 'وجّه الكاميرا على الكود داخل المربع', link: 'امسح باركود المنتج لربطه', shelf: 'امسح ملصق الرف' };
+    var SCAN_TITLES = { '': 'وجّه الكاميرا على الكود داخل المربع', link: 'امسح باركود المنتج لربطه', shelf: 'امسح ملصق الرف', rack: 'امسح ملصق الرف (RACK)' };
 
     function sendToSearch(code) {
       var msg = { type: 'mad-scan', code: code };
       if (scanPurpose) msg.purpose = scanPurpose;
       window.postMessage(msg, '*');
-      showToast((scanPurpose === 'link' ? '🔗 ' : scanPurpose === 'shelf' ? '📍 ' : '🔎 ') + code);
+      showToast((scanPurpose === 'link' ? '🔗 ' : (scanPurpose === 'shelf' || scanPurpose === 'rack' || /RACK/i.test(code)) ? '📍 ' : '🔎 ') + code);
     }
 
     // كرت الجرد داخل الصفحة بيطلب فتح الكاميرا (ربط باركود / مسح رف)
@@ -245,7 +245,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     }
 
     // ===== جرد حسب الرف: اختار الرف ← تطلع كل المنتجات اللي عليه ← عدّل كمياتهن من نفس الصفحة =====
-    var SC = { list: [], shelf: '', filter: 'الكل', edits: {} };
+    var SC = { list: [], shelf: '', sel: [], filter: 'الكل', edits: {} };
 
     function scEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function scNormShelf(s) {
@@ -305,7 +305,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     }
 
     function scRenderShelves() {
-      SC.shelf = ''; SC.edits = {};
+      SC.shelf = ''; SC.sel = []; SC.edits = {};
       document.getElementById('scTitle').textContent = '📋 الجرد — اختار الرف';
       document.getElementById('scBack').style.display = 'none';
       document.getElementById('scFoot').style.display = 'none';
@@ -335,26 +335,66 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} }
     }
 
-    function scPick(shelf) { SC.shelf = shelf; SC.edits = {}; scRenderShelf(); document.getElementById('scBody').scrollTop = 0; }
+    function scPick(shelf) { scOpenSel(shelf, [shelf]); }
+    function scOpenSel(title, shelves) {
+      SC.shelf = title; SC.sel = shelves; SC.edits = {};
+      if (SC.list.length) scRenderShelf();
+      document.getElementById('scBody').scrollTop = 0;
+    }
+    // ملصق الرف: RACK-12 يفتح A12 + B12 + C12 ، و RACK-G يفتح المخزن الجانبي G1..G7
+    function scRackShelves(code) {
+      var m = /^\s*(?:MAD-?)?RACK\s*-?\s*(\d{1,2}|G)\s*$/i.exec(String(code || ''));
+      if (!m) return null;
+      var k = m[1].toUpperCase();
+      if (k === 'G') return { title: 'المخزن G', shelves: ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7'] };
+      var n = parseInt(k, 10);
+      return { title: 'الرف ' + n, shelves: ['A' + n, 'B' + n, 'C' + n] };
+    }
+    function scOpenRack(code) {
+      var r = scRackShelves(code); if (!r) return false;
+      if (SC.shelf && Object.keys(SC.edits).length && !confirm('في كميات ما انحفظت. تفتح رف ثاني بدون حفظ؟')) return true;
+      var ov = document.getElementById('scOv');
+      if (!ov.classList.contains('open')) { ov.classList.add('open'); document.documentElement.style.overflow = 'hidden'; }
+      scOpenSel(r.title, r.shelves);
+      scLoad();
+      if (navigator.vibrate) navigator.vibrate(60);
+      return true;
+    }
+    function scScan() { try { openScanner('rack'); } catch (e) { alert('ما قدرنا نفتح الكاميرا'); } }
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || typeof d !== 'object' || d.type !== 'mad-scan') return;
+      if (d.purpose && d.purpose !== 'rack') return;
+      if (!scRackShelves(d.code)) { if (d.purpose === 'rack') { var o = document.getElementById('scOv'); if (o && o.classList.contains('open')) alert('هاد مش ملصق رف: ' + d.code); } return; }
+      scOpenRack(d.code);
+      setTimeout(function () { var s = document.getElementById('search'); if (s && /RACK/i.test(s.value)) { s.value = ''; try { renderProducts(); } catch (x) {} } }, 120);
+    });
 
     function scRenderShelf() {
-      var shelf = SC.shelf, map = scShelfMap(), items = (map[shelf] || []).slice();
-      items.sort(function (a, b) { return a.code.localeCompare(b.code, undefined, { numeric: true }); });
-      document.getElementById('scTitle').textContent = '📍 الرف ' + shelf + ' — ' + items.length + ' منتج';
+      var map = scShelfMap(), sel = SC.sel && SC.sel.length ? SC.sel : [SC.shelf], seen = {}, total = 0, html = '';
+      sel.forEach(function (shelf) {
+        var items = (map[shelf] || []).filter(function (p) { return !seen[p.code]; });
+        items.sort(function (a, b) { return a.code.localeCompare(b.code, undefined, { numeric: true }); });
+        items.forEach(function (p) { seen[p.code] = 1; });
+        total += items.length;
+        if (sel.length > 1) html += '<div class="sc-sec">📍 ' + scEsc(shelf) + ' <span>' + items.length + ' منتج</span></div>';
+        html += items.map(function (p) {
+          var others = scShelves(p).filter(function (s) { return s !== shelf && s !== 'بدون رف'; });
+          var val = SC.edits[p.code] != null ? SC.edits[p.code] : p.stock;
+          var c = p.code.replace(/'/g, "\\'");
+          return '<div class="sc-item' + (SC.edits[p.code] != null ? ' dirty' : '') + '" id="sci_' + scEsc(p.code) + '">' +
+            '<img loading="lazy" src="' + scEsc(p.image) + '" onerror="this.style.visibility=\'hidden\'">' +
+            '<div class="sc-info"><div class="sc-name">' + scEsc(p.name) + '</div><div class="sc-code">' + scEsc(p.code) + ' · كان: ' + p.stock + '</div>' +
+            (others.length ? '<div class="sc-also">⚠️ كمان على: ' + scEsc(others.join(' ، ')) + ' — اكتب الكمية الإجمالية</div>' : '') + '</div>' +
+            '<div class="sc-qty"><button type="button" onclick="scStep(\'' + c + '\',1)">+</button>' +
+            '<input type="number" min="0" step="1" inputmode="numeric" enterkeyhint="next" value="' + val + '" oninput="scIn(\'' + c + '\',this)" onfocus="this.select()" onkeydown="scKey(event,this)">' +
+            '<button type="button" onclick="scStep(\'' + c + '\',-1)">−</button></div></div>';
+        }).join('') || (sel.length > 1 ? '<div class="sc-none">فاضي</div>' : '');
+      });
+      document.getElementById('scTitle').textContent = (sel.length > 1 ? '📍 ' + SC.shelf : '📍 الرف ' + SC.shelf) + ' — ' + total + ' منتج';
       document.getElementById('scBack').style.display = '';
-      document.getElementById('scFoot').style.display = items.length ? 'flex' : 'none';
-      document.getElementById('scBody').innerHTML = items.map(function (p) {
-        var others = scShelves(p).filter(function (s) { return s !== shelf && s !== 'بدون رف'; });
-        var val = SC.edits[p.code] != null ? SC.edits[p.code] : p.stock;
-        var c = p.code.replace(/'/g, "\\'");
-        return '<div class="sc-item' + (SC.edits[p.code] != null ? ' dirty' : '') + '" id="sci_' + scEsc(p.code) + '">' +
-          '<img loading="lazy" src="' + scEsc(p.image) + '" onerror="this.style.visibility=\'hidden\'">' +
-          '<div class="sc-info"><div class="sc-name">' + scEsc(p.name) + '</div><div class="sc-code">' + scEsc(p.code) + ' · كان: ' + p.stock + '</div>' +
-          (others.length ? '<div class="sc-also">⚠️ كمان على: ' + scEsc(others.join(' ، ')) + ' — اكتب الكمية الإجمالية</div>' : '') + '</div>' +
-          '<div class="sc-qty"><button type="button" onclick="scStep(\'' + c + '\',1)">+</button>' +
-          '<input type="number" min="0" step="1" inputmode="numeric" enterkeyhint="next" value="' + val + '" oninput="scIn(\'' + c + '\',this)" onfocus="this.select()" onkeydown="scKey(event,this)">' +
-          '<button type="button" onclick="scStep(\'' + c + '\',-1)">−</button></div></div>';
-      }).join('') || '<div class="sc-empty">ما في منتجات على هذا الرف</div>';
+      document.getElementById('scFoot').style.display = total ? 'flex' : 'none';
+      document.getElementById('scBody').innerHTML = total ? html : '<div class="sc-empty">ما في منتجات على هذا الرف</div>';
       scCount();
     }
 
@@ -449,12 +489,16 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     #scSave{width:100%;padding:15px;border-radius:14px;border:0;background:#22c55e;color:#052e16;font-size:18px;font-weight:900}
     #scSave:disabled{background:#334155;color:#94a3b8}
     #scMsg{text-align:center;font-weight:800;font-size:14px;min-height:18px}
+    .sc-sec{margin:14px 2px 8px;font-size:17px;font-weight:900;color:#93c5fd;border-bottom:1px solid #1f2937;padding-bottom:6px}
+    .sc-sec span{font-size:13px;color:#94a3b8;font-weight:700}
+    .sc-none{color:#64748b;font-size:13px;padding:4px 4px 8px}
+    .sc-scan{background:#f59e0b;color:#1c1002;border-color:#d97706}
     .sc-empty{text-align:center;color:#94a3b8;padding:40px 10px;line-height:1.8}
     `;
       document.head.appendChild(st);
       var w = document.createElement('div');
       w.innerHTML = '<button class="sc-fab" type="button" onclick="scOpen()">📋 جرد</button>' +
-        '<div class="sc-ov" id="scOv"><div class="sc-head"><button class="sc-btn" id="scBack" type="button" onclick="if(!Object.keys(SC.edits).length||confirm(\'في كميات ما انحفظت. ترجع بدون حفظ؟\'))scRenderShelves()">→ الرفوف</button><h3 id="scTitle">📋 الجرد</h3><button class="sc-btn" type="button" onclick="scClose()">✕</button></div>' +
+        '<div class="sc-ov" id="scOv"><div class="sc-head"><button class="sc-btn" id="scBack" type="button" onclick="if(!Object.keys(SC.edits).length||confirm(\'في كميات ما انحفظت. ترجع بدون حفظ؟\'))scRenderShelves()">→ الرفوف</button><h3 id="scTitle">📋 الجرد</h3><button class="sc-btn sc-scan" type="button" onclick="scScan()">📷 رف</button><button class="sc-btn" type="button" onclick="scClose()">✕</button></div>' +
         '<div id="scBody"></div><div class="sc-foot" id="scFoot" style="display:none"><div id="scMsg"></div><button id="scSave" type="button" onclick="scSaveAll()" disabled>ما في تعديلات</button></div></div>';
       while (w.firstChild) document.body.appendChild(w.firstChild);
     }
