@@ -141,6 +141,10 @@
       '.mada-acts .shelf{background:#2563eb;border-color:#2563eb}',
       '.mada-pick{display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:8px;margin-bottom:8px;border-radius:12px;border:1px solid #334155;background:#1e293b;color:#fff}',
       '.mada-pick img{width:50px;height:50px;object-fit:contain;border-radius:8px;background:#fff}',
+      '.mada-chat{display:none;max-height:34vh;overflow:auto;margin:6px 0 10px;padding:6px;border-radius:14px;background:#0b1220;border:1px solid #1f2937}',
+      '.mada-b{max-width:85%;margin:6px 0;padding:9px 12px;border-radius:14px;font-size:15px;line-height:1.5;white-space:pre-wrap;word-break:break-word}',
+      '.mada-b.me{margin-right:auto;margin-left:0;background:#1d4ed8;color:#fff;border-bottom-left-radius:4px}',
+      '.mada-b.ai{margin-left:auto;background:#1e293b;color:#e5e7eb;border-bottom-right-radius:4px}',
       '.mada-ok{padding:10px;border-radius:12px;background:#052e16;color:#86efac;font-weight:900;text-align:center;margin-top:8px}'
     ].join('\n');
     document.head.appendChild(st);
@@ -160,6 +164,7 @@
       '<button class="mada-big" type="button" id="madaPhoto"><span class="i">📦</span><span><b>2. صوّر ملصق الكرتونة</b><small>بقلّك شو جوّا الكرتونة، كم حبة، ووين رفّها</small></span></button>' +
       '<div class="mada-row"><input id="madaTxt" type="text" enterkeyhint="send" autocomplete="off" placeholder="3. أو اكتب طلبك هون..."><button type="button" id="madaSend">إرسال</button></div>' +
       (onRf ? '<div class="mada-mini"><button type="button" id="madaRack">📍 امسح ملصق رف</button><button type="button" id="madaCount">📋 جرد رف</button></div>' : '') +
+      '<div id="madaChat" class="mada-chat"></div>' +
       '<div id="madaOut"></div>' +
       '<input type="file" id="madaFile" accept="image/*" capture="environment" style="display:none">' +
       '</div></div>';
@@ -180,7 +185,7 @@
     }
   }
   var greeted = false;
-  function openA() { warm(); products().catch(function () {}); $('madaOv').classList.add('open'); if (!greeted) { greeted = true; say('أهلين، أنا مساعد المخزن. احكيلي شو بدك، أو صوّرلي ملصق الكرتونة.'); } }
+  function openA() { warm(); products().catch(function () {}); $('madaOv').classList.add('open'); if (!greeted) { greeted = true; var g = 'أهلين، أنا مساعد المخزن. احكيلي شو بدك: أدوّرلك على منتج، أعرضلك رف، أزيد كمية، أو أنقل منتج لرف ثاني.'; bubble('ai', g); say(g); } }
   function closeA() { $('madaOv').classList.remove('open'); }
   function out(html) { $('madaOut').innerHTML = html; }
   function busy(t) { out('<div class="mada-busy">⏳ ' + esc(t) + '</div>'); }
@@ -243,7 +248,7 @@
   }
   var lastVoice = false, retried = 0;
   function askAgain(t) {
-    err(t);
+    bubble('ai', t);
     if (!lastVoice) { say(t); return; }
     if (retried >= 1) { say(t); return; }
     retried++;
@@ -289,7 +294,7 @@
       sr = null; micIdle();
       var t = String(srText || '').trim();
       lastVoice = true;
-      if (t) sendAssist({ text: t, __voice: 1 }); else askAgain('ما سمعتك منيح');
+      if (t) { $('madaTxt').value = ''; chatSend(t); } else askAgain('ما سمعتك منيح');
     };
     try { sr.start(); } catch (e) { sr = null; srFailed = true; toggleRec(); return; }
     $('madaMic').classList.add('rec');
@@ -312,7 +317,7 @@
         var blob = new Blob(recChunks, { type: type });
         if (blob.size < 1500 || (rec.__peak && rec.__peak() < 3)) { err('المايك ما وصله صوت. تأكد إنه المايك شغّال ومش ماسكه برنامج ثاني (مثل مكالمة)، واحكي أقرب.'); return; }
         var fr = new FileReader();
-        fr.onload = function () { lastVoice = true; sendAssist({ audio: String(fr.result).split(',')[1], mime: type, __voice: 1 }); };
+        fr.onload = function () { lastVoice = true; chatSend('', String(fr.result).split(',')[1], type); };
         fr.readAsDataURL(blob);
       };
       var peak = 0;
@@ -328,11 +333,90 @@
       recTimer = setTimeout(function () { if (rec && rec.state === 'recording') rec.stop(); }, 10000);
     }).catch(function () { err('ما في إذن للمايك. اسمح للمايك من إعدادات المتصفح وجرّب كمان مرة.'); });
   }
+
+  // ================= محادثة مع Gemini (زي ما بتحكي مع إنسان) =================
+  var hist = [], pending = null;
+  function catalogOf(list) {
+    return list.map(function (p) { return p.code + ' | ' + (p.brand || '') + ' | ' + p.stock + ' | ' + (p.shelf || '-'); }).join('\n');
+  }
+  function bubble(who, text) {
+    var box = $('madaChat'); if (!box) return;
+    var d = document.createElement('div');
+    d.className = 'mada-b ' + (who === 'me' ? 'me' : 'ai');
+    d.textContent = text;
+    box.appendChild(d);
+    box.style.display = 'block';
+    d.scrollIntoView({ block: 'nearest' });
+    return d;
+  }
+  function chatSend(text, audio, mime) {
+    text = String(text || '').trim();
+    if (!text && !audio) return;
+    if (text) { bubble('me', text); hist.push({ role: 'user', text: text }); }
+    else { bubble('me', '🎤 (رسالة صوتية)'); hist.push({ role: 'user', text: '(رسالة صوتية)' }); }
+    var thinking = bubble('ai', '⏳ ...');
+    products().catch(function () { return []; }).then(function (list) {
+      var body = { action: 'assist_chat', messages: hist.slice(-12), catalog: catalogOf(list) };
+      if (audio) { body.audio = audio; body.mime = mime; }
+      return gem(body).then(function (j) { return [j, list]; });
+    }).then(function (r) {
+      var j = r[0], list = r[1];
+      var reply = String(j.reply || '').trim() || 'ما فهمت عليك، عيد لو سمحت.';
+      if (audio && j.heard) { hist[hist.length - 1].text = j.heard; }
+      thinking.textContent = reply;
+      hist.push({ role: 'model', text: reply });
+      say(reply);
+      runAction(j.action || {}, list);
+    }).catch(function (e) {
+      thinking.textContent = '⚠️ ما زبط الاتصال: ' + (e && e.message || e) + ' — جرّب كمان مرة';
+      hist.pop();
+    });
+  }
+  function findP(list, code) { if (!code) return null; return byExact(list, code) || (function () { var sc = candidates(list, { codes: [code] }); return sc.length ? sc[0].p : null; })(); }
+  function runAction(a, list) {
+    var t = String(a.type || 'none'), sh = String(a.shelf || '').toUpperCase().replace(/\s+/g, ''), from = String(a.from_shelf || '').toUpperCase().replace(/\s+/g, '');
+    var qty = a.qty == null || a.qty === '' ? null : parseInt(a.qty, 10);
+    if (t === 'cancel') { pending = null; out(''); return; }
+    if (t === 'confirm') { doPending(); return; }
+    if (t === 'shelf' && sh) { pending = null; showShelf(list, sh, false); return; }
+    var p = findP(list, a.code);
+    if (!p) { if (t !== 'none') pending = null; return; }
+    if (t === 'show' || t === 'none') { pending = null; showCard(p, {}); return; }
+    var ctx = { op: t === 'add_qty' ? 'add' : (t === 'set_qty' ? 'set' : (t === 'move' ? 'move' : 'find')), qty: (t === 'set_qty' || t === 'add_qty') ? qty : null, shelf: sh, from: from };
+    pending = { type: t, p: p, qty: qty, shelf: sh, from: from };
+    showCard(p, ctx);
+  }
+  function doPending() {
+    if (!pending) { bubble('ai', 'ما في إشي أحفظه هلأ.'); return; }
+    var pd = pending; pending = null;
+    var done = function (t) { bubble('ai', '✓ ' + t); };
+    var fail = function (e) { var m = 'ما انحفظ: ' + (e && e.message || e); bubble('ai', '⚠️ ' + m); say('في مشكلة، ما انحفظ'); };
+    if (pd.type === 'set_qty' || pd.type === 'add_qty') {
+      var v = pd.type === 'add_qty' ? pd.p.stock + (pd.qty || 0) : pd.qty;
+      if (v == null || isNaN(v) || v < 0) { fail('كمية مش واضحة'); return; }
+      api('updateProductStock', [pd.p.code, v]).then(function (r) {
+        pd.p.stock = r && r.stock != null ? r.stock : v; refreshHost();
+        done('انحفظ: ' + pd.p.code + ' = ' + pd.p.stock + ' حبة'); showCard(pd.p, { note: '✓ انحفظت الكمية' });
+      }).catch(fail);
+      return;
+    }
+    if (pd.type === 'add_shelf' || pd.type === 'move') {
+      var l = shelves(pd.p);
+      if (pd.type === 'move') { var fr = pd.from && l.indexOf(pd.from) >= 0 ? pd.from : (l.length === 1 ? l[0] : ''); l = l.filter(function (x) { return x !== fr; }); }
+      if (pd.shelf && l.indexOf(pd.shelf) < 0) l.push(pd.shelf);
+      if (!l.length) { fail('لازم يضل رف واحد'); return; }
+      api('updateProductShelf', [pd.p.code, l.join(' ')]).then(function (r) {
+        pd.p.shelf = r && r.shelf != null ? String(r.shelf) : l.join(' '); refreshHost();
+        done('انحفظ: ' + pd.p.code + ' على ' + shelves(pd.p).join(' ')); showCard(pd.p, { note: '✓ انحفظت الرفوف' });
+      }).catch(fail);
+    }
+  }
   // ---- جملة مكتوبة/محكية ----
   function sendText() {
     var t = String($('madaTxt').value || '').trim();
     if (!t) { $('madaTxt').focus(); return; }
-    sendAssist({ text: t });
+    $('madaTxt').value = '';
+    chatSend(t);
   }
   function sendAssist(extra) {
     busy(extra.audio ? 'عم بسمع وبفهم طلبك...' : 'عم بفهم طلبك...');
@@ -385,6 +469,7 @@
 
   function showCard(p, ctx) {
     cur = { p: p, ctx: ctx || {} };
+    if (ctx && ctx.carton != null && ctx.note) { hist.push({ role: 'user', text: '(صوّرت ملصق كرتونة) ' + ctx.note }); hist.push({ role: 'model', text: 'هاي كرتونة ' + p.code + '، موجود على ' + (shelves(p).join(' و ') || 'ولا رف') + '، وبالشيت ' + p.stock + ' حبة.' }); }
     var sh = shelves(p), c = cur.ctx, q = p.stock;
     var box = boxSize(p), cartonNote = '';
     if ((c.qty == null || isNaN(c.qty)) && c.cartons) {
