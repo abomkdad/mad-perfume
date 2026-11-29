@@ -77,7 +77,10 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       el._t = setTimeout(function () { el.style.display = 'none'; }, 2200);
     }
 
+    var ocrWarmAt = 0;
+    function ocrWarm() { if (Date.now() - ocrWarmAt < 120000) return; ocrWarmAt = Date.now(); try { fetch(GEMINI_HOOK + '?page=status', { mode: 'no-cors' }); } catch (e) {} }
     async function openScanner(purpose) {
+      ocrWarm();
       scanPurpose = typeof purpose === 'string' ? purpose : '';
       if (scanStream) { document.getElementById('scanMsg').textContent = SCAN_TITLES[scanPurpose]; return; }
       var sc = document.getElementById('scanner');
@@ -177,11 +180,11 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     // القراءة الذكية: Gemini عبر سكريبت MAD Orders v2 (المفتاح محفوظ هناك مش بالصفحة)، وإذا ما زبط بنرجع لـ Tesseract
     var GEMINI_HOOK = 'https://script.google.com/macros/s/AKfycbzzHc5y7cmhXUqsnEFIJHbNR5u1FU7gaI-r_I62sKn_Vu1co-qMqoAQszWlNQ-gaDlz1w/exec';
     function ocrSmart(canvas) {
-      var k = Math.min(1, 1280 / Math.max(canvas.width, canvas.height)), c = canvas;
+      var k = Math.min(1, 900 / Math.max(canvas.width, canvas.height)), c = canvas;
       if (k < 1) { c = document.createElement('canvas'); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height); }
-      var b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+      var b64 = c.toDataURL('image/jpeg', 0.75).split(',')[1];
       var ctl = window.AbortController ? new AbortController() : null;
-      var t = setTimeout(function () { if (ctl) ctl.abort(); }, 30000);
+      var t = setTimeout(function () { if (ctl) ctl.abort(); }, 15000);
       return fetch(GEMINI_HOOK, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'carton_label', image: b64, mime: 'image/jpeg' }), signal: ctl ? ctl.signal : undefined })
         .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (j) {
@@ -264,7 +267,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
           return { p: p, s: s };
         }).filter(function (o) { return o.s > -10; });
         scored.sort(function (a, b) { return b.s - a.s; });
-        if (scored.length) return { code: c, list: scored.map(function (o) { return o.p; }) };
+        if (scored.length) return { code: c, list: scored.map(function (o) { return o.p; }), top: scored[0].s, second: scored[1] ? scored[1].s : -99 };
       }
       return { code: info.codes[0] || '', list: [] };
     }
@@ -278,7 +281,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     function ocrHandle(txt) { ocrHandleInfo(ocrParse(txt)); }
     function ocrHandleInfo(info) {
       var r = ocrCandidates(info);
-      if (r.list.length === 1) { ocrOpenProduct(r.list[0], info); return; }
+      if (r.list.length === 1 || (info.via === 'gemini' && r.top - r.second >= 6)) { ocrOpenProduct(r.list[0], info); return; }
       var box = document.createElement('div');
       box.id = 'ocrPick'; box.className = 'ocr-pick';
       var head = r.list.length
@@ -703,6 +706,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     }
     function madAddShelfCount() {
       scPatchCountCard();
+      ocrWarm();
       if (document.getElementById('scOv')) return;
       var st = document.createElement('style');
       st.textContent = `
