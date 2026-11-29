@@ -52,7 +52,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     }
 
     var scanPurpose = '';
-    var SCAN_TITLES = { '': 'وجّه الكاميرا على الكود داخل المربع', link: 'امسح باركود المنتج لربطه', shelf: 'امسح ملصق الرف', rack: 'امسح ملصق الرف (RACK)' };
+    var SCAN_TITLES = { '': 'وجّه الكاميرا على الكود داخل المربع', link: 'امسح باركود المنتج لربطه', shelf: 'امسح ملصق الرف', rack: 'امسح ملصق الرف (RACK)', ocr: 'وجّه الكاميرا على ملصق الكرتونة واكبس 📦' };
 
     function sendToSearch(code) {
       var msg = { type: 'mad-scan', code: code };
@@ -143,6 +143,116 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       document.getElementById('scanner').classList.remove('open');
     }
 
+
+    // ===== قراءة ملصق كرتونة MAD (نص بدون باركود) بالكاميرا =====
+    var OCRW = null, OCRP = null;
+    function ocrWorker() {
+      if (OCRW) return Promise.resolve(OCRW);
+      if (OCRP) return OCRP;
+      OCRP = new Promise(function (res, rej) {
+        function go() { Tesseract.createWorker('eng').then(function (w) { OCRW = w; res(w); }).catch(rej); }
+        if (window.Tesseract) return go();
+        var s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+        s.onload = go; s.onerror = function () { rej(new Error('ما قدرنا نحمّل قارئ النص')); };
+        document.head.appendChild(s);
+      }).catch(function (e) { OCRP = null; throw e; });
+      return OCRP;
+    }
+    function ocrBusy(t) {
+      var b = document.getElementById('ocrBusy');
+      if (!b) { b = document.createElement('div'); b.id = 'ocrBusy'; b.className = 'ocr-busy'; document.body.appendChild(b); }
+      b.textContent = t || ''; b.style.display = t ? 'flex' : 'none';
+    }
+    function ocrCapture() {
+      var v = document.getElementById('scanVideo');
+      if (!v || !v.videoWidth) { showToast('الكاميرا لسا ما اشتغلت'); return; }
+      var k = Math.min(1, 1800 / Math.max(v.videoWidth, v.videoHeight));
+      var c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      closeScanner();
+      ocrRead(c);
+    }
+    function ocrRead(canvas) {
+      ocrBusy('📦 جاري قراءة ملصق الكرتونة...');
+      return ocrWorker().then(function (w) { return w.recognize(canvas); }).then(function (r) {
+        ocrBusy('');
+        var txt = (r && r.data && r.data.text) || '';
+        window.__lastOcr = txt;
+        ocrHandle(txt);
+        return txt;
+      }).catch(function (e) { ocrBusy(''); alert('ما قدرت أقرأ الملصق: ' + String(e && e.message || e)); });
+    }
+    function ocrNorm(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(); }
+    function ocrParse(txt) {
+      var U = String(txt || '').toUpperCase();
+      // منطقة الاسم: بعد عنوان الشركة وقبل AMOUNT
+      var lines = U.split(/\n+/), hdr = -1, end = lines.length;
+      for (var i = 0; i < lines.length; i++) if (/KAZAN|ANKARA|TURK|MAHALLE|CADDES|KOZMET|LTD|STI\b/.test(lines[i])) hdr = i;
+      for (var j = hdr + 1; j < lines.length; j++) if (/AMOUNT|PCS|SHIPMENT/.test(lines[j])) { end = j; break; }
+      var nameTxt = lines.slice(hdr + 1, end).join('\n');
+      var fix = { O: '0', I: '1', L: '1', S: '5', B: '8', Z: '2' };
+      var codes = [], re = /(^|[^A-Z0-9])([A-Z]{1,2})\s?-?\s?([0-9OISLBZ]{3})(?![0-9])/g, m;
+      [nameTxt, U].forEach(function (t) {
+        re.lastIndex = 0;
+        while ((m = re.exec(t))) {
+          var c = m[2] + m[3].replace(/[OISLBZ]/g, function (ch) { return fix[ch]; });
+          if (/\d{3}/.test(c) && codes.indexOf(c) < 0) codes.push(c);
+        }
+      });
+      var am = (U.match(/(\d{1,4})\s*P\s*[CG]\s*S/) || [])[1];
+      return {
+        codes: codes, amount: am ? parseInt(am, 10) : 0,
+        female: /\bFEMALE\b|\bWOMEN\b|\bWOMAN\b/.test(U),
+        male: /\bMALE\b|\bMEN\b/.test(U.replace(/FEMALE/g, '')),
+        gold: /GOLD|[-–]\s*G\b/.test(nameTxt || U),
+        name: ocrNorm(nameTxt).replace(/\bNAME\b/g, '').trim()
+      };
+    }
+    function ocrCandidates(info) {
+      var list = (typeof products !== 'undefined' && products && products.length) ? products : (SC.list || []);
+      for (var i = 0; i < info.codes.length; i++) {
+        var c = info.codes[i];
+        var hits = list.filter(function (p) { var n = ocrNorm(p.code); return n === c || n.indexOf(c + ' ') === 0; });
+        if (!hits.length) continue;
+        var scored = hits.map(function (p) {
+          var n = ocrNorm(p.code), b = String(p.brand || '').toUpperCase(), s = 0;
+          var isW = /\bXF\b/.test(n) || b === 'WOMEN' || b === 'نسائي', isM = /\bXM\b/.test(n) || b === 'MEN' || b === 'رجالي';
+          if (info.female) s += isW ? 10 : (isM ? -20 : 0);
+          if (info.male) s += isM ? 10 : (isW ? -20 : 0);
+          if (/BODY|דאודורנט|\bEXTRA\b/.test(n + ' ' + b)) s -= 15;
+          if (/GOLD/.test(n)) s += info.gold ? 6 : -3; else s += info.gold ? -3 : 3;
+          return { p: p, s: s };
+        }).filter(function (o) { return o.s > -10; });
+        scored.sort(function (a, b) { return b.s - a.s; });
+        if (scored.length) return { code: c, list: scored.map(function (o) { return o.p; }) };
+      }
+      return { code: info.codes[0] || '', list: [] };
+    }
+    function ocrOpenProduct(p, info) {
+      var ov = document.getElementById('scOv');
+      if (ov && ov.classList.contains('open') && !Object.keys(SC.edits).length) { ov.classList.remove('open'); document.documentElement.style.overflow = ''; }
+      document.getElementById('ocrPick') && document.getElementById('ocrPick').remove();
+      if (typeof openCount === 'function') openCount(p);
+      showToast('📦 ' + p.code + (info.amount ? ' · ' + info.amount + ' حبة بالكرتونة' : '') + (p.shelf ? ' · الرف ' + p.shelf : ''));
+    }
+    function ocrHandle(txt) {
+      var info = ocrParse(txt), r = ocrCandidates(info);
+      if (r.list.length === 1) { ocrOpenProduct(r.list[0], info); return; }
+      var box = document.createElement('div');
+      box.id = 'ocrPick'; box.className = 'ocr-pick';
+      var head = r.list.length
+        ? '📦 قرأت: <b>' + scEsc(info.name || r.code) + '</b>' + (info.amount ? ' · ' + info.amount + ' حبة' : '') + '<br><small>اختار المنتج الصح:</small>'
+        : '⚠️ ما عرفت المنتج من الملصق' + (info.name ? '<br><small>قرأت: ' + scEsc(info.name) + '</small>' : '') + '<br><small>قرّب الكاميرا على الملصق وجرّب كمان مرة، أو ابحث بالكود</small>';
+      box.innerHTML = '<div class="ocr-card"><div class="ocr-h">' + head + '</div>' +
+        r.list.slice(0, 6).map(function (p, i) {
+          return '<button type="button" class="ocr-it" data-i="' + i + '"><img src="' + scEsc(p.image) + '" onerror="this.style.visibility=\'hidden\'"><span><b>' + scEsc(p.code) + '</b><small>' + scEsc(p.brand || '') + (p.shelf ? ' · الرف ' + scEsc(p.shelf) : '') + ' · ' + (parseInt(p.stock, 10) || 0) + ' حبة</small></span></button>';
+        }).join('') +
+        '<div class="ocr-b"><button type="button" onclick="document.getElementById(\'ocrPick\').remove();openScanner(\'ocr\')">📷 كمان مرة</button><button type="button" onclick="document.getElementById(\'ocrPick\').remove()">إغلاق</button></div></div>';
+      document.body.appendChild(box);
+      box.querySelectorAll('.ocr-it').forEach(function (b) { b.onclick = function () { ocrOpenProduct(r.list[+b.getAttribute('data-i')], info); }; });
+    }
 
     function madAddScanner() {
       var st = document.createElement('style');
@@ -237,10 +347,22 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     .scan-top .title{color:#fff;font-weight:900;font-size:17px}
     .btn{appearance:none;border:1px solid #334155;background:#0b1220;color:#e5e7eb;padding:10px 14px;border-radius:12px;font-weight:700}
     .toast{top:calc(env(safe-area-inset-top,0px) + 14px)}
+    .ocr-btn{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 70px);z-index:3;border:0;border-radius:14px;padding:14px 18px;background:#f59e0b;color:#1c1002;font-size:17px;font-weight:900;box-shadow:0 4px 14px rgba(0,0,0,.5);white-space:nowrap}
+    .ocr-busy{position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.7);color:#fff;display:none;align-items:center;justify-content:center;font-size:19px;font-weight:900;padding:20px;text-align:center}
+    .ocr-pick{position:fixed;inset:0;z-index:9700;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center}
+    .ocr-card{width:100%;max-width:560px;max-height:85vh;overflow:auto;background:#111827;color:#e5e7eb;border-radius:18px 18px 0 0;padding:14px 12px calc(env(safe-area-inset-bottom,0px) + 14px)}
+    .ocr-h{font-size:16px;font-weight:800;line-height:1.6;margin-bottom:10px}
+    .ocr-h small{color:#94a3b8;font-weight:700}
+    .ocr-it{display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:8px;margin-bottom:8px;border-radius:12px;border:1px solid #334155;background:#1e293b;color:#fff}
+    .ocr-it img{width:54px;height:54px;object-fit:contain;border-radius:8px;background:#fff}
+    .ocr-it span{display:flex;flex-direction:column;gap:3px}
+    .ocr-it b{font-size:18px}.ocr-it small{color:#94a3b8;font-size:13px}
+    .ocr-b{display:flex;gap:8px;margin-top:6px}
+    .ocr-b button{flex:1;min-height:46px;border-radius:12px;border:1px solid #334155;background:#1f2937;color:#fff;font-weight:900;font-size:15px}
     `;
       document.head.appendChild(st);
       var wrap = document.createElement('div');
-      wrap.innerHTML = '<div class="scanner" id="scanner"><video id="scanVideo" playsinline muted autoplay></video><div class="scan-box" id="scanBox"></div><div class="scan-top"><div class="title">امسح الباركود / QR / Data Matrix</div><button class="btn scan-close" type="button" onclick="closeScanner()">✕ إغلاق</button></div><div class="scan-msg" id="scanMsg"></div></div><div class="toast" id="toast"></div><button class="mad-fab" type="button" aria-label="مسح" onclick="openScanner()">📷</button>';
+      wrap.innerHTML = '<div class="scanner" id="scanner"><video id="scanVideo" playsinline muted autoplay></video><div class="scan-box" id="scanBox"></div><div class="scan-top"><div class="title">امسح الباركود / QR / Data Matrix</div><button class="btn scan-close" type="button" onclick="closeScanner()">✕ إغلاق</button></div><div class="scan-msg" id="scanMsg"></div><button class="ocr-btn" type="button" onclick="ocrCapture()">📦 صوّر ملصق كرتونة MAD</button></div><div class="toast" id="toast"></div><button class="mad-fab" type="button" aria-label="مسح" onclick="openScanner()">📷</button>';
       while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
     }
 
