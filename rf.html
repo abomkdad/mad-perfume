@@ -392,11 +392,24 @@
       } catch (e) {}
     }
 
+    var scanPurpose = '';
+    var SCAN_TITLES = { '': 'وجّه الكاميرا على الكود داخل المربع', link: 'امسح باركود المنتج لربطه', shelf: 'امسح ملصق الرف' };
+
     function sendToSearch(code) {
       var f = document.getElementById('appFrame');
-      postToFrames(f.contentWindow, { type: 'mad-scan', code: code }, 3);
-      showToast('🔎 ' + code);
+      var msg = { type: 'mad-scan', code: code };
+      if (scanPurpose) msg.purpose = scanPurpose;
+      postToFrames(f.contentWindow, msg, 3);
+      showToast((scanPurpose === 'link' ? '🔗 ' : scanPurpose === 'shelf' ? '📍 ' : '🔎 ') + code);
     }
+
+    // كرت الجرد داخل الصفحة بيطلب فتح الكاميرا (ربط باركود / مسح رف)
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || d.type !== 'mad-scan-request') return;
+      postToFrames(document.getElementById('appFrame').contentWindow, { type: 'mad-scan-ack' }, 3);
+      openScanner(d.purpose === 'link' || d.purpose === 'shelf' ? d.purpose : '');
+    });
 
     function showToast(t) {
       var el = document.getElementById('toast');
@@ -406,7 +419,9 @@
       el._t = setTimeout(function () { el.style.display = 'none'; }, 2200);
     }
 
-    async function openScanner() {
+    async function openScanner(purpose) {
+      scanPurpose = typeof purpose === 'string' ? purpose : '';
+      if (scanStream) { document.getElementById('scanMsg').textContent = SCAN_TITLES[scanPurpose]; return; }
       var sc = document.getElementById('scanner');
       var msg = document.getElementById('scanMsg');
       document.getElementById('scanBox').classList.remove('hit');
@@ -428,7 +443,7 @@
             track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
           }
         } catch (e) {}
-        msg.textContent = 'وجّه الكاميرا على الكود داخل المربع';
+        msg.textContent = SCAN_TITLES[scanPurpose] || SCAN_TITLES[''];
         getDetector();
         scanLoop();
       } catch (err) {
