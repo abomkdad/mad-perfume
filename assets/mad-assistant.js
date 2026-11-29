@@ -112,6 +112,7 @@
       '.mada-big small{color:#94a3b8;font-size:13px}',
       '.mada-big.pri{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#d97706;color:#1c1002}',
       '.mada-big.pri small{color:#3b2503}',
+      '.mada-big.pri.rec small{color:#fff}',
       '.mada-big.rec{background:#7f1d1d;border-color:#ef4444;animation:madaP 1s infinite}',
       '@keyframes madaP{50%{box-shadow:0 0 0 6px rgba(239,68,68,.35)}}',
       '.mada-row{display:flex;gap:8px;margin:6px 0 10px}',
@@ -153,11 +154,11 @@
     w.innerHTML =
       '<button class="mada-fab" id="madaFab" type="button" aria-label="مساعد المخزن"><span>🤖</span>مساعد المخزن</button>' +
       '<div class="mada-ov" id="madaOv"><div class="mada-sheet">' +
-      '<div class="mada-head"><h3>🤖 مساعد المخزن</h3><button class="mada-x" type="button" id="madaX">✕</button></div>' +
-      '<p class="mada-intro">أهلين! صوّرلي ملصق الكرتونة وبقلّك شو جوّاها ووين رفّها، أو احكيلي شو بدك تسجّل.</p>' +
-      '<button class="mada-big pri" type="button" id="madaPhoto"><span class="i">📦</span><span><b>صوّر ملصق كرتونة MAD</b><small>بعرف المنتج وعدد الحبات ورفّه بدون ما تفتح الكرتونة</small></span></button>' +
-      '<button class="mada-big" type="button" id="madaMic"><span class="i">🎤</span><span><b>احكي مع المساعد</b><small id="madaMicSub">اكبس واحكي: «X102 أربعين حبة على A5» أو «W191 وين موجود؟»</small></span></button>' +
-      '<div class="mada-row"><input id="madaTxt" type="text" enterkeyhint="send" autocomplete="off" placeholder="أو اكتب: X102 أربعين حبة على A5"><button type="button" id="madaSend">إرسال</button></div>' +
+      '<div class="mada-head"><h3>🤖 مساعد المخزن</h3><button class="mada-x" type="button" id="madaSpk" title="صوت المساعد">🔊</button><button class="mada-x" type="button" id="madaX">✕</button></div>' +
+      '<p class="mada-intro">أنا هون عشان أساعدك بالمخزن. <b style="color:#fff">اطلب شو ما بدك</b> بطريقة من هدول:</p>' +
+      '<button class="mada-big pri" type="button" id="madaMic"><span class="i">🎤</span><span><b>1. احكيلي شو بدك</b><small id="madaMicSub">اكبس واحكي، مثلاً: «وين X102؟» أو «X102 أربعين حبة على A5»</small></span></button>' +
+      '<button class="mada-big" type="button" id="madaPhoto"><span class="i">📦</span><span><b>2. صوّر ملصق الكرتونة</b><small>بقلّك شو جوّا الكرتونة، كم حبة، ووين رفّها</small></span></button>' +
+      '<div class="mada-row"><input id="madaTxt" type="text" enterkeyhint="send" autocomplete="off" placeholder="3. أو اكتب طلبك هون..."><button type="button" id="madaSend">إرسال</button></div>' +
       (onRf ? '<div class="mada-mini"><button type="button" id="madaRack">📍 امسح ملصق رف</button><button type="button" id="madaCount">📋 جرد رف</button></div>' : '') +
       '<div id="madaOut"></div>' +
       '<input type="file" id="madaFile" accept="image/*" capture="environment" style="display:none">' +
@@ -165,6 +166,8 @@
     while (w.firstChild) document.body.appendChild(w.firstChild);
     $('madaFab').onclick = openA;
     $('madaX').onclick = closeA;
+    $('madaSpk').onclick = function () { setMute(!muted); if (!muted) say('أهلين، أنا مساعد المخزن'); };
+    setMute(muted);
     $('madaOv').addEventListener('click', function (e) { if (e.target.id === 'madaOv') closeA(); });
     $('madaPhoto').onclick = function () { $('madaFile').value = ''; $('madaFile').click(); };
     $('madaFile').onchange = function () { var f = this.files && this.files[0]; if (f) readPhoto(f); };
@@ -176,7 +179,8 @@
       $('madaCount').onclick = function () { closeA(); try { scOpen(); } catch (e) {} };
     }
   }
-  function openA() { warm(); products().catch(function () {}); $('madaOv').classList.add('open'); }
+  var greeted = false;
+  function openA() { warm(); products().catch(function () {}); $('madaOv').classList.add('open'); if (!greeted) { greeted = true; say('أهلين، أنا مساعد المخزن. احكيلي شو بدك، أو صوّرلي ملصق الكرتونة.'); } }
   function closeA() { $('madaOv').classList.remove('open'); }
   function out(html) { $('madaOut').innerHTML = html; }
   function busy(t) { out('<div class="mada-busy">⏳ ' + esc(t) + '</div>'); }
@@ -199,13 +203,13 @@
         var j = r[0], list = r[1], g = String(j.gender || '').toLowerCase();
         var note0 = '📦 قرأت: ' + [j.category, j.name_line].filter(Boolean).join(' · ') + (parseInt(j.amount, 10) ? ' — ' + parseInt(j.amount, 10) + ' حبة بالكرتونة' : '');
         var mp = j.match ? byExact(list, j.match) : null;
-        if (mp) { showCard(mp, { note: note0, carton: parseInt(j.amount, 10) || 0 }); return; }
+        if (mp) { showCard(mp, { note: note0, carton: parseInt(j.amount, 10) || 0, speak: true }); return; }
         var info = { codes: j.code ? [String(j.code)] : [], male: g === 'male', female: g === 'female', gold: j.gold === true || j.gold === 'true', amount: parseInt(j.amount, 10) || 0 };
         if (!info.codes.length) { err('ما لقيت ملصق MAD واضح بالصورة. قرّب الكاميرا على الملصق وجرّب كمان مرة.'); return; }
         var sc = candidates(list, info);
         if (!sc.length) { err('قرأت الكود ' + info.codes[0] + ' بس مش موجود بالمنتجات.'); return; }
         var note = '📦 قرأت: ' + [j.category, j.name_line].filter(Boolean).join(' · ') + (info.amount ? ' — ' + info.amount + ' حبة بالكرتونة' : '');
-        if (sc.length === 1 || sc[0].s - sc[1].s >= 6) showCard(sc[0].p, { note: note, carton: info.amount });
+        if (sc.length === 1 || sc[0].s - sc[1].s >= 6) showCard(sc[0].p, { note: note, carton: info.amount, speak: true });
         else choose(sc.map(function (o) { return o.p; }), { note: note, carton: info.amount });
       }).catch(function (e) { err('ما قدرت أقرأ الملصق: ' + (e && e.message || e)); });
     };
@@ -214,9 +218,84 @@
   }
 
 
+  // ---- المساعد بيحكي (صوت المتصفح) ----
+  var muted = false; try { muted = localStorage.getItem('madaMute') === '1'; } catch (e) {}
+  function sayText(t) {
+    return String(t || '').replace(/[🤖📦🎤💬⚠️✓📍🔴⏳➕💾✏️]/g, '').replace(/«|»/g, '')
+      .replace(/\b([A-Z])(\d{1,3})\b/g, function (m, l, n) { return l + ' ' + n; }).trim();
+  }
+  function say(t, then) {
+    if (muted || !window.speechSynthesis || !t) { if (then) then(); return; }
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(sayText(t));
+      u.lang = 'ar-SA'; u.rate = 1.05;
+      var v = speechSynthesis.getVoices().filter(function (x) { return /^ar/i.test(x.lang); });
+      if (v.length) u.voice = v[0];
+      if (then) u.onend = then;
+      speechSynthesis.speak(u);
+    } catch (e) { if (then) then(); }
+  }
+  function setMute(m) {
+    muted = m; try { localStorage.setItem('madaMute', m ? '1' : '0'); } catch (e) {}
+    if (m && window.speechSynthesis) speechSynthesis.cancel();
+    var b = $('madaSpk'); if (b) b.textContent = m ? '🔇' : '🔊';
+  }
+  var lastVoice = false, retried = 0;
+  function askAgain(t) {
+    err(t);
+    if (!lastVoice) return;
+    if (retried >= 1) { say(t); return; }
+    retried++;
+    say(t + '. احكي كمان مرة', function () { setTimeout(toggleMic, 250); });
+  }
+
   // ---- المايك: تسجيل صوت ← Gemini بيفهمه ----
   var rec = null, recChunks = [], recTimer = null;
+  // التعرّف على الكلام من المتصفح نفسه (سريع وبيورجيك الكلام وإنت بتحكي)، وإذا مش متاح بنسجّل وبنبعت لـ Gemini
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, sr = null, srText = '', srFailed = false;
+  function micIdle() {
+    $('madaMic').classList.remove('rec');
+    $('madaMicSub').textContent = 'اكبس واحكي، مثلاً: «وين X102؟» أو «X102 أربعين حبة على A5»';
+  }
   function toggleMic() {
+    if (sr) { try { sr.stop(); } catch (e) {} return; }
+    if (SR && !srFailed) { startSR(); return; }
+    toggleRec();
+  }
+  function startSR() {
+    srText = '';
+    try { sr = new SR(); } catch (e) { srFailed = true; toggleRec(); return; }
+    sr.lang = 'ar';
+    sr.interimResults = true;
+    sr.continuous = false;
+    sr.maxAlternatives = 1;
+    sr.onresult = function (e) {
+      var t = '';
+      for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+      srText = t;
+      $('madaMicSub').textContent = '🔴 ' + t;
+      $('madaTxt').value = t;
+    };
+    sr.onerror = function (e) {
+      var code = e && e.error;
+      sr = null; micIdle();
+      if (code === 'no-speech') { lastVoice = true; askAgain('ما سمعتك منيح'); return; }
+      if (code === 'not-allowed' || code === 'service-not-allowed') { err('ما في إذن للمايك. اسمح للمايك من إعدادات المتصفح (رمز القفل جنب العنوان) وجرّب كمان مرة.'); return; }
+      srFailed = true; toggleRec();
+    };
+    sr.onend = function () {
+      if (!sr) return;
+      sr = null; micIdle();
+      var t = String(srText || '').trim();
+      lastVoice = true;
+      if (t) sendAssist({ text: t, __voice: 1 }); else askAgain('ما سمعتك منيح');
+    };
+    try { sr.start(); } catch (e) { sr = null; srFailed = true; toggleRec(); return; }
+    $('madaMic').classList.add('rec');
+    $('madaMicSub').textContent = '🔴 عم بسمع... احكي هلأ';
+  }
+  function toggleRec() {
     if (rec && rec.state === 'recording') { rec.stop(); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { err('المتصفح ما بيدعم التسجيل. اكتب الطلب بدل.'); return; }
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
@@ -228,14 +307,21 @@
         clearTimeout(recTimer);
         stream.getTracks().forEach(function (t) { t.stop(); });
         $('madaMic').classList.remove('rec');
-        $('madaMicSub').textContent = 'اكبس واحكي: «X102 أربعين حبة على A5» أو «W191 وين موجود؟»';
+        $('madaMicSub').textContent = 'اكبس واحكي، مثلاً: «وين X102؟» أو «X102 أربعين حبة على A5»';
         var type = (rec.mimeType || mime || 'audio/webm');
         var blob = new Blob(recChunks, { type: type });
-        if (blob.size < 1500) { err('ما سمعت إشي، جرّب كمان مرة واحكي أقرب على التلفون.'); return; }
+        if (blob.size < 1500 || (rec.__peak && rec.__peak() < 3)) { err('المايك ما وصله صوت. تأكد إنه المايك شغّال ومش ماسكه برنامج ثاني (مثل مكالمة)، واحكي أقرب.'); return; }
         var fr = new FileReader();
-        fr.onload = function () { sendAssist({ audio: String(fr.result).split(',')[1], mime: type }); };
+        fr.onload = function () { lastVoice = true; sendAssist({ audio: String(fr.result).split(',')[1], mime: type, __voice: 1 }); };
         fr.readAsDataURL(blob);
       };
+      var peak = 0;
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), an = ac.createAnalyser(), buf = new Uint8Array(256);
+        ac.createMediaStreamSource(stream).connect(an);
+        (function lv() { if (!rec || rec.state !== 'recording') { try { ac.close(); } catch (e) {} return; } an.getByteTimeDomainData(buf); for (var i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128)); requestAnimationFrame(lv); })();
+      } catch (e) { peak = 99; }
+      rec.__peak = function () { return peak; };
       rec.start();
       $('madaMic').classList.add('rec');
       $('madaMicSub').textContent = '🔴 عم بسمع... احكي واكبس كمان مرة لما تخلص';
@@ -250,22 +336,32 @@
   }
   function sendAssist(extra) {
     busy(extra.audio ? 'عم بسمع وبفهم طلبك...' : 'عم بفهم طلبك...');
-    var body = { action: 'assist_text' };
-    for (var k in extra) body[k] = extra[k];
+    var body = { action: 'assist_text' }, voice = !!extra.__voice;
+    lastVoice = voice; if (!voice) retried = 0;
+    for (var k in extra) if (k !== '__voice') body[k] = extra[k];
     Promise.all([gem(body), products()]).then(function (r) {
       var j = r[0], list = r[1];
       var code = String(j.code || '').trim();
       var heard = j.heard ? '🎤 سمعت: «' + j.heard + '»' : (j.note ? '💬 ' + j.note : '');
-      if (!code) { err((heard ? heard + ' — ' : '') + 'ما فهمت كود المنتج. جرّب مثلاً: «X102 أربعين حبة على A5».'); return; }
-      var ctx = { op: j.op || 'find', qty: j.qty == null ? null : parseInt(j.qty, 10), shelf: String(j.shelf || '').toUpperCase().replace(/\s+/g, ''), note: heard };
+      if (!code) { askAgain((heard ? heard + ' — ' : '') + (j.heard === '' || /ما سمعت/.test(j.note || '') ? 'ما سمعتك منيح' : 'ما فهمت أي منتج بدك')); return; }
+      retried = 0;
+      var ctx = { op: j.op || 'find', qty: j.qty == null ? null : parseInt(j.qty, 10), shelf: String(j.shelf || '').toUpperCase().replace(/\s+/g, ''), note: heard, speak: voice };
       var ex = byExact(list, code);
       if (ex) { showCard(ex, ctx); return; }
       var sc = candidates(list, { codes: [code], gold: /GOLD/i.test(code) });
       if (!sc.length) {
-        var nm = norm(code), hits = list.filter(function (p) { var n = norm(p.code); return n.indexOf(nm) >= 0 || nm.indexOf(n) >= 0; });
+        var nm = norm(code), qt = nm.split(' ').filter(function (w) { return w.length >= 3 && !/^(MAD|ML|\d+)$/.test(w); });
+        var best = 0, hits = [];
+        list.forEach(function (p) {
+          var n = norm(p.code); if (n.length < 3) return;
+          var pt = n.split(' '), sc2 = 0;
+          qt.forEach(function (w) { if (pt.indexOf(w) >= 0) sc2 += 2; else if (pt.some(function (x) { return x.length >= 4 && (x.indexOf(w) === 0 || w.indexOf(x) === 0); })) sc2 += 1; });
+          if (n === nm) sc2 += 5;
+          if (sc2 > best) { best = sc2; hits = [p]; } else if (sc2 === best && sc2 > 0) hits.push(p);
+        });
         if (hits.length === 1) { showCard(hits[0], ctx); return; }
         if (hits.length) { choose(hits, ctx); return; }
-        err('ما لقيت منتج بالكود ' + code + '.'); return;
+        askAgain('ما لقيت منتج اسمه ' + code); return;
       }
       if (sc.length === 1 || sc[0].s - sc[1].s >= 6) showCard(sc[0].p, ctx); else choose(sc.map(function (o) { return o.p; }), ctx);
     }).catch(function (e) { err('ما زبط: ' + (e && e.message || e)); });
@@ -277,6 +373,7 @@
       return '<button type="button" class="mada-pick" data-i="' + i + '"><img src="' + esc(p.image) + '" onerror="this.style.visibility=\'hidden\'"><span><b>' + esc(p.code) + '</b><br><small>' + esc(p.brand) + ' · ' + p.stock + ' حبة</small></span></button>';
     }).join('');
     out(h);
+    if (ctx.speak || lastVoice) say('في أكثر من منتج بهالاسم، اختار الصح من القائمة.');
     Array.prototype.forEach.call($('madaOut').querySelectorAll('.mada-pick'), function (b) {
       b.onclick = function () { showCard(list[+b.getAttribute('data-i')], ctx); };
     });
@@ -298,6 +395,14 @@
       (typeof window.openCount === 'function' ? '<button type="button" id="madaFull">✏️ الكرت الكامل</button>' : '') +
       '</div><div id="madaMsg"></div></div>';
     out(h);
+    if (c.speak) {
+      var where = sh.length ? (sh.length === 1 ? 'موجود على الرف ' + sh[0] : 'موجود على الرفوف ' + sh.join(' و ')) : 'ما إله رف مسجّل';
+      var line = p.code + ' ' + where + '، وبالشيت ' + p.stock + ' حبة.';
+      if (c.qty != null && !isNaN(c.qty)) line += ' حطّيتلك الكمية ' + q + '، اكبس حفظ عشان أثبّتها.';
+      if (newShelf) line += ' والرف ' + newShelf + ' مش مسجّل إله، إذا بدك اكبس زيد الرف.';
+      if (c.carton) line += ' بالكرتونة ' + c.carton + ' حبة.';
+      say(line);
+    }
     $('madaPlus').onclick = function () { $('madaQ').value = (parseInt($('madaQ').value, 10) || 0) + 1; };
     $('madaMinus').onclick = function () { $('madaQ').value = Math.max(0, (parseInt($('madaQ').value, 10) || 0) - 1); };
     if ($('madaAddCarton')) $('madaAddCarton').onclick = function () { $('madaQ').value = (parseInt($('madaQ').value, 10) || 0) + c.carton; };
@@ -315,6 +420,7 @@
       cur.p.stock = r && r.stock != null ? r.stock : parseInt(v, 10);
       btn.disabled = false; refreshHost();
       msg('✓ انحفظت الكمية: ' + cur.p.code + ' = ' + cur.p.stock, true);
+      if (cur.ctx && cur.ctx.speak) say('تمام، انحفظت. ' + cur.p.code + ' صار ' + cur.p.stock + ' حبة.');
       if (navigator.vibrate) navigator.vibrate(60);
     }).catch(function (e) { btn.disabled = false; msg('ما انحفظ: ' + (e && e.message || e), false); });
   }
