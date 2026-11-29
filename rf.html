@@ -186,7 +186,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       var b64 = c.toDataURL('image/jpeg', 0.75).split(',')[1];
       var ctl = window.AbortController ? new AbortController() : null;
       var t = setTimeout(function () { if (ctl) ctl.abort(); }, 15000);
-      return fetch(GEMINI_HOOK, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'carton_label', image: b64, mime: 'image/jpeg' }), signal: ctl ? ctl.signal : undefined })
+      return fetch(GEMINI_HOOK, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'carton_label', image: b64, mime: 'image/jpeg', names: (typeof products !== 'undefined' && products ? products : []).map(function (p) { return p.code; }).filter(function (c) { return c && !/^[A-Za-z]{1,2}\s?\d{3}/.test(c); }).slice(0, 600) }), signal: ctl ? ctl.signal : undefined })
         .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (j) {
           if (typeof j === 'string') j = JSON.parse(j);
@@ -202,6 +202,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
             male: g === 'male' || (g !== 'female' && base.male),
             gold: j.gold === true || j.gold === 'true' || base.gold,
             name: ocrNorm(String(j.category || '') + ' ' + String(j.name_line || '')) || base.name,
+            match: String(j.match || ''),
             via: 'gemini'
           };
         });
@@ -209,7 +210,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     function ocrRead(canvas) {
       ocrBusy('📦 جاري قراءة ملصق الكرتونة...');
       return ocrSmart(canvas).then(function (info) {
-        if (!info.codes.length) throw new Error('no code');
+        if (!info.codes.length && !info.match) throw new Error('no code');
         ocrBusy(''); window.__lastOcrInfo = info; ocrHandleInfo(info); return info;
       }).catch(function (e) {
         console.warn('Gemini read failed, using Tesseract:', e);
@@ -254,6 +255,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     }
     function ocrCandidates(info) {
       var list = (typeof products !== 'undefined' && products && products.length) ? products : (SC.list || []);
+      if (info.match) { var mm = ocrNorm(info.match); for (var q = 0; q < list.length; q++) if (ocrNorm(list[q].code) === mm) return { code: list[q].code, list: [list[q]], top: 99, second: -99 }; }
       for (var i = 0; i < info.codes.length; i++) {
         var c = info.codes[i];
         var hits = list.filter(function (p) { var n = ocrNorm(p.code); return n === c || n.indexOf(c + ' ') === 0; });

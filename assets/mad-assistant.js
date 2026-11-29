@@ -64,6 +64,9 @@
     return '<span class="mada-chip' + (big ? ' big' : '') + '" style="background:' + c + '">' + esc(s) + '</span>';
   }
 
+  function namesOf(list) { return list.map(function (p) { return p.code; }).filter(function (c) { return c && !/^[A-Za-z]{1,2}\s?\d{3}/.test(c); }).slice(0, 600); }
+  function byExact(list, name) { var n = norm(name); for (var i = 0; i < list.length; i++) if (norm(list[i].code) === n) return list[i]; return null; }
+
   // ---- مطابقة المنتج ----
   function candidates(list, info) {
     var codes = info.codes || [];
@@ -109,6 +112,8 @@
       '.mada-big small{color:#94a3b8;font-size:13px}',
       '.mada-big.pri{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#d97706;color:#1c1002}',
       '.mada-big.pri small{color:#3b2503}',
+      '.mada-big.rec{background:#7f1d1d;border-color:#ef4444;animation:madaP 1s infinite}',
+      '@keyframes madaP{50%{box-shadow:0 0 0 6px rgba(239,68,68,.35)}}',
       '.mada-row{display:flex;gap:8px;margin:6px 0 10px}',
       '.mada-row input{flex:1;min-width:0;height:50px;box-sizing:border-box;padding:0 12px;border-radius:14px;border:1px solid #475569;background:#111827;color:#fff;font-size:16px}',
       '.mada-row button{height:50px;padding:0 16px;border-radius:14px;border:0;background:#22c55e;color:#052e16;font-weight:900;font-size:16px}',
@@ -151,8 +156,8 @@
       '<div class="mada-head"><h3>🤖 مساعد المخزن</h3><button class="mada-x" type="button" id="madaX">✕</button></div>' +
       '<p class="mada-intro">أهلين! صوّرلي ملصق الكرتونة وبقلّك شو جوّاها ووين رفّها، أو احكيلي شو بدك تسجّل.</p>' +
       '<button class="mada-big pri" type="button" id="madaPhoto"><span class="i">📦</span><span><b>صوّر ملصق كرتونة MAD</b><small>بعرف المنتج وعدد الحبات ورفّه بدون ما تفتح الكرتونة</small></span></button>' +
-      '<div class="mada-row"><input id="madaTxt" type="text" enterkeyhint="send" autocomplete="off" placeholder="مثلاً: X102 أربعين حبة على A5"><button type="button" id="madaSend">إرسال</button></div>' +
-      '<div class="mada-hint">🎤 بتقدر تحكي بدل ما تكتب: اكبس على المايك بكيبورد التلفون. وبتقدر تسأل: «W191 وين موجود؟»</div>' +
+      '<button class="mada-big" type="button" id="madaMic"><span class="i">🎤</span><span><b>احكي مع المساعد</b><small id="madaMicSub">اكبس واحكي: «X102 أربعين حبة على A5» أو «W191 وين موجود؟»</small></span></button>' +
+      '<div class="mada-row"><input id="madaTxt" type="text" enterkeyhint="send" autocomplete="off" placeholder="أو اكتب: X102 أربعين حبة على A5"><button type="button" id="madaSend">إرسال</button></div>' +
       (onRf ? '<div class="mada-mini"><button type="button" id="madaRack">📍 امسح ملصق رف</button><button type="button" id="madaCount">📋 جرد رف</button></div>' : '') +
       '<div id="madaOut"></div>' +
       '<input type="file" id="madaFile" accept="image/*" capture="environment" style="display:none">' +
@@ -164,6 +169,7 @@
     $('madaPhoto').onclick = function () { $('madaFile').value = ''; $('madaFile').click(); };
     $('madaFile').onchange = function () { var f = this.files && this.files[0]; if (f) readPhoto(f); };
     $('madaSend').onclick = sendText;
+    $('madaMic').onclick = toggleMic;
     $('madaTxt').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendText(); } });
     if (onRf) {
       $('madaRack').onclick = function () { closeA(); try { openScanner('rack'); } catch (e) {} };
@@ -187,8 +193,13 @@
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(img.src);
       var b64 = c.toDataURL('image/jpeg', 0.75).split(',')[1];
-      Promise.all([gem({ action: 'carton_label', image: b64, mime: 'image/jpeg' }), products()]).then(function (r) {
+      products().catch(function () { return []; }).then(function (list) {
+        return gem({ action: 'carton_label', image: b64, mime: 'image/jpeg', names: namesOf(list) }).then(function (j) { return [j, list]; });
+      }).then(function (r) {
         var j = r[0], list = r[1], g = String(j.gender || '').toLowerCase();
+        var note0 = '📦 قرأت: ' + [j.category, j.name_line].filter(Boolean).join(' · ') + (parseInt(j.amount, 10) ? ' — ' + parseInt(j.amount, 10) + ' حبة بالكرتونة' : '');
+        var mp = j.match ? byExact(list, j.match) : null;
+        if (mp) { showCard(mp, { note: note0, carton: parseInt(j.amount, 10) || 0 }); return; }
         var info = { codes: j.code ? [String(j.code)] : [], male: g === 'male', female: g === 'female', gold: j.gold === true || j.gold === 'true', amount: parseInt(j.amount, 10) || 0 };
         if (!info.codes.length) { err('ما لقيت ملصق MAD واضح بالصورة. قرّب الكاميرا على الملصق وجرّب كمان مرة.'); return; }
         var sc = candidates(list, info);
@@ -202,18 +213,60 @@
     img.src = URL.createObjectURL(file);
   }
 
+
+  // ---- المايك: تسجيل صوت ← Gemini بيفهمه ----
+  var rec = null, recChunks = [], recTimer = null;
+  function toggleMic() {
+    if (rec && rec.state === 'recording') { rec.stop(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { err('المتصفح ما بيدعم التسجيل. اكتب الطلب بدل.'); return; }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].filter(function (m) { return MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m); })[0] || '';
+      rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      recChunks = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) recChunks.push(e.data); };
+      rec.onstop = function () {
+        clearTimeout(recTimer);
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        $('madaMic').classList.remove('rec');
+        $('madaMicSub').textContent = 'اكبس واحكي: «X102 أربعين حبة على A5» أو «W191 وين موجود؟»';
+        var type = (rec.mimeType || mime || 'audio/webm');
+        var blob = new Blob(recChunks, { type: type });
+        if (blob.size < 1500) { err('ما سمعت إشي، جرّب كمان مرة واحكي أقرب على التلفون.'); return; }
+        var fr = new FileReader();
+        fr.onload = function () { sendAssist({ audio: String(fr.result).split(',')[1], mime: type }); };
+        fr.readAsDataURL(blob);
+      };
+      rec.start();
+      $('madaMic').classList.add('rec');
+      $('madaMicSub').textContent = '🔴 عم بسمع... احكي واكبس كمان مرة لما تخلص';
+      recTimer = setTimeout(function () { if (rec && rec.state === 'recording') rec.stop(); }, 10000);
+    }).catch(function () { err('ما في إذن للمايك. اسمح للمايك من إعدادات المتصفح وجرّب كمان مرة.'); });
+  }
   // ---- جملة مكتوبة/محكية ----
   function sendText() {
     var t = String($('madaTxt').value || '').trim();
     if (!t) { $('madaTxt').focus(); return; }
-    busy('عم بفهم طلبك...');
-    Promise.all([gem({ action: 'assist_text', text: t }), products()]).then(function (r) {
+    sendAssist({ text: t });
+  }
+  function sendAssist(extra) {
+    busy(extra.audio ? 'عم بسمع وبفهم طلبك...' : 'عم بفهم طلبك...');
+    var body = { action: 'assist_text' };
+    for (var k in extra) body[k] = extra[k];
+    Promise.all([gem(body), products()]).then(function (r) {
       var j = r[0], list = r[1];
       var code = String(j.code || '').trim();
-      if (!code) { err('ما فهمت كود المنتج. جرّب مثلاً: «X102 أربعين حبة على A5».'); return; }
+      var heard = j.heard ? '🎤 سمعت: «' + j.heard + '»' : (j.note ? '💬 ' + j.note : '');
+      if (!code) { err((heard ? heard + ' — ' : '') + 'ما فهمت كود المنتج. جرّب مثلاً: «X102 أربعين حبة على A5».'); return; }
+      var ctx = { op: j.op || 'find', qty: j.qty == null ? null : parseInt(j.qty, 10), shelf: String(j.shelf || '').toUpperCase().replace(/\s+/g, ''), note: heard };
+      var ex = byExact(list, code);
+      if (ex) { showCard(ex, ctx); return; }
       var sc = candidates(list, { codes: [code], gold: /GOLD/i.test(code) });
-      if (!sc.length) { err('ما لقيت منتج بالكود ' + code + '.'); return; }
-      var ctx = { op: j.op || 'find', qty: j.qty == null ? null : parseInt(j.qty, 10), shelf: String(j.shelf || '').toUpperCase().replace(/\s+/g, ''), note: j.note ? '💬 ' + j.note : '' };
+      if (!sc.length) {
+        var nm = norm(code), hits = list.filter(function (p) { var n = norm(p.code); return n.indexOf(nm) >= 0 || nm.indexOf(n) >= 0; });
+        if (hits.length === 1) { showCard(hits[0], ctx); return; }
+        if (hits.length) { choose(hits, ctx); return; }
+        err('ما لقيت منتج بالكود ' + code + '.'); return;
+      }
       if (sc.length === 1 || sc[0].s - sc[1].s >= 6) showCard(sc[0].p, ctx); else choose(sc.map(function (o) { return o.p; }), ctx);
     }).catch(function (e) { err('ما زبط: ' + (e && e.message || e)); });
   }
