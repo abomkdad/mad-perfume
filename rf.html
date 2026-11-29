@@ -343,7 +343,8 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     }
     // ملصق الرف: RACK-12 يفتح A12 + B12 + C12 ، و RACK-G يفتح المخزن الجانبي G1..G7
     function scRackShelves(code) {
-      var m = /^\s*(?:MAD-?)?RACK\s*-?\s*(\d{1,2}|G)\s*$/i.exec(String(code || ''));
+      var str = String(code || '');
+      var m = /^\s*(?:MAD-?)?RACK\s*-?\s*(\d{1,2}|G)\s*$/i.exec(str) || /mad-parfumeur\.com\/rf(?:\.html)?\/?\?(?:.*&)?rack=(\d{1,2}|G)\b/i.exec(str);
       if (!m) return null;
       var k = m[1].toUpperCase();
       if (k === 'G') return { title: 'المخزن G', shelves: ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7'] };
@@ -510,6 +511,11 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
         '<div class="sc-ov" id="scOv"><div class="sc-head"><button class="sc-btn" id="scBack" type="button" onclick="if(!Object.keys(SC.edits).length||confirm(\'في كميات ما انحفظت. ترجع بدون حفظ؟\'))scRenderShelves()">→ الرفوف</button><h3 id="scTitle">📋 الجرد</h3><button class="sc-btn sc-scan" type="button" onclick="scScan()">📷 رف</button><button class="sc-btn" type="button" onclick="scClose()">✕</button></div>' +
         '<div id="scBody"></div><div class="sc-foot" id="scFoot" style="display:none"><div id="scMsg"></div><button id="scSave" type="button" onclick="scSaveAll()" disabled>ما في تعديلات</button></div></div>';
       while (w.firstChild) document.body.appendChild(w.firstChild);
+      // رابط الرف من أي كاميرا: /rf?rack=12 يفتح الرف مباشرة
+      try {
+        var rq = new URLSearchParams(location.search).get('rack');
+        if (rq && /^(\d{1,2}|G)$/i.test(rq)) setTimeout(function () { scOpenRack('RACK-' + rq); }, 50);
+      } catch (e) {}
     }
 </script>
 <script>
