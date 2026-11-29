@@ -245,7 +245,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     }
 
     // ===== جرد حسب الرف: اختار الرف ← تطلع كل المنتجات اللي عليه ← عدّل كمياتهن من نفس الصفحة =====
-    var SC = { list: [], shelf: '', sel: [], filter: 'الكل', edits: {} };
+    var SC = { list: [], shelf: '', sel: [], filter: 'الكل', edits: {}, editing: null, editShelf: '', eList: [], eL: 'A', eN: 1 };
 
     function scEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function scNormShelf(s) {
@@ -385,14 +385,17 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
         html += items.map(function (p) {
           var others = scShelves(p).filter(function (s) { return s !== shelf && s !== 'بدون رف'; });
           var val = SC.edits[p.code] != null ? SC.edits[p.code] : p.stock;
-          var c = p.code.replace(/'/g, "\\'");
-          return '<div class="sc-item lvb-' + lv + (SC.edits[p.code] != null ? ' dirty' : '') + '" id="sci_' + scEsc(p.code) + '"><div class="sc-badge lv-' + lv + '">' + scEsc(shelf) + '</div>' +
+          var c = p.code.replace(/'/g, "\\'"), sh = shelf.replace(/'/g, "\\'");
+          var editing = SC.editing === p.code && SC.editShelf === shelf;
+          return '<div class="sc-item lvb-' + lv + (SC.edits[p.code] != null ? ' dirty' : '') + (editing ? ' editing' : '') + '" id="sci_' + scEsc(p.code) + '"><div class="sc-badge lv-' + lv + '">' + scEsc(shelf) + '</div>' +
+            '<button type="button" class="sc-edit" onclick="scEditOpen(\'' + c + '\',\'' + sh + '\')" aria-label="تعديل الرف">✏️</button>' +
             '<img loading="lazy" src="' + scEsc(p.image) + '" onerror="this.style.visibility=\'hidden\'">' +
             '<div class="sc-info"><div class="sc-name">' + scEsc(p.name) + '</div><div class="sc-code">' + scEsc(p.code) + ' · كان: ' + p.stock + '</div>' +
-            (others.length ? '<div class="sc-also">⚠️ كمان على: ' + scEsc(others.join(' ، ')) + ' — اكتب الكمية الإجمالية</div>' : '') + '</div>' +
+            (others.length ? '<div class="sc-chips">' + others.map(function (o) { return '<span class="sc-chip lv-' + scLv(o) + '">' + scEsc(o) + '</span>'; }).join('') + '</div>' : '') + '</div>' +
             '<div class="sc-qty"><button type="button" onclick="scStep(\'' + c + '\',1)">+</button>' +
             '<input type="number" min="0" step="1" inputmode="numeric" enterkeyhint="next" value="' + val + '" oninput="scIn(\'' + c + '\',this)" onfocus="this.select()" onkeydown="scKey(event,this)">' +
-            '<button type="button" onclick="scStep(\'' + c + '\',-1)">−</button></div></div>';
+            '<button type="button" onclick="scStep(\'' + c + '\',-1)">−</button></div>' +
+            (editing ? scEditPanel(p, shelf) : '') + '</div>';
         }).join('') || '<div class="sc-none">فاضي — ما في منتجات على ' + scEsc(shelf) + '</div>';
       });
       document.getElementById('scTitle').textContent = (sel.length > 1 ? '📍 ' + SC.shelf : '📍 الرف ' + SC.shelf) + ' — ' + total + ' منتج';
@@ -400,6 +403,75 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       document.getElementById('scFoot').style.display = total ? 'flex' : 'none';
       document.getElementById('scBody').innerHTML = total ? html : '<div class="sc-empty">ما في منتجات على هذا الرف</div>';
       scCount();
+    }
+
+    // ===== تعديل رف المنتج من نفس الكرت =====
+    function scEditOpen(code, shelf) {
+      if (SC.editing === code && SC.editShelf === shelf) { SC.editing = null; scRenderShelf(); return; }
+      var p = scFind(code); if (!p) return;
+      SC.editing = code; SC.editShelf = shelf;
+      SC.eList = scShelves(p).filter(function (s) { return s !== 'بدون رف'; });
+      var m = /^([A-Z])(\d+)$/.exec(shelf);
+      SC.eL = m ? m[1] : 'A'; SC.eN = m ? parseInt(m[2], 10) : 1;
+      scRenderShelf();
+      setTimeout(function () { var el = document.getElementById('sci_' + code); if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 30);
+    }
+    function scEditPanel(p, shelf) {
+      var chips = SC.eList.map(function (s, i) {
+        return '<span class="sc-chip big lv-' + scLv(s) + (s === shelf ? ' cur' : '') + '">' + scEsc(s) + '<button type="button" onclick="scERm(' + i + ')" aria-label="شيل">✕</button></span>';
+      }).join('') || '<span class="sc-warn">ما في ولا رف</span>';
+      var letters = ['A', 'B', 'C', 'F', 'G'].map(function (l) {
+        return '<button type="button" class="sc-L lv-' + l + (l === SC.eL ? ' on' : '') + '" onclick="SC.eL=\'' + l + '\';scRenderShelf()">' + l + '</button>';
+      }).join('');
+      var target = SC.eL + SC.eN;
+      return '<div class="sc-ep">' +
+        '<div class="sc-ep-t">الرفوف اللي عليها المنتج:</div><div class="sc-chips">' + chips + '</div>' +
+        '<div class="sc-ep-t">رف جديد:</div><div class="sc-pick">' + letters +
+        '<button type="button" class="sc-n" onclick="scEN(-1)">−</button><input type="number" inputmode="numeric" value="' + SC.eN + '" onchange="scENIn(this)"><button type="button" class="sc-n" onclick="scEN(1)">+</button>' +
+        '<span class="sc-chip big lv-' + scLv(target) + '">' + scEsc(target) + '</span></div>' +
+        '<div class="sc-ep-b">' +
+        '<button type="button" class="b-move" onclick="scEMove()">↪️ نقل من ' + scEsc(shelf) + ' لـ ' + scEsc(target) + '</button>' +
+        '<button type="button" class="b-add" onclick="scEAdd()">➕ إضافة ' + scEsc(target) + '</button>' +
+        '<button type="button" class="b-none" onclick="scENone()">🚫 مش موجود على ' + scEsc(shelf) + '</button>' +
+        '</div><div class="sc-ep-b">' +
+        '<button type="button" class="b-save" onclick="scESave()">💾 حفظ الرفوف</button>' +
+        '<button type="button" class="b-cancel" onclick="SC.editing=null;scRenderShelf()">إلغاء</button></div></div>';
+    }
+    function scERm(i) { SC.eList.splice(i, 1); scRenderShelf(); }
+    function scEN(d) { var mx = SC.eL === 'F' ? 99 : 40; SC.eN = Math.max(1, Math.min(mx, SC.eN + d)); scRenderShelf(); }
+    function scENIn(inp) { var v = parseInt(inp.value, 10); if (v > 0) SC.eN = Math.min(99, v); scRenderShelf(); }
+    function scEAdd() { var t = SC.eL + SC.eN; if (SC.eList.indexOf(t) < 0) SC.eList.push(t); scRenderShelf(); }
+    function scEMove() {
+      var t = SC.eL + SC.eN, i = SC.eList.indexOf(SC.editShelf);
+      if (t === SC.editShelf) return;
+      if (i >= 0) SC.eList.splice(i, 1);
+      if (SC.eList.indexOf(t) < 0) SC.eList.push(t);
+      scESave();
+    }
+    function scENone() {
+      var others = SC.eList.filter(function (s) { return s !== SC.editShelf; });
+      if (!others.length) {
+        if (!confirm('هاد الرف الوحيد للمنتج. بدك تحط الكمية 0؟')) return;
+        var code = SC.editing; SC.editing = null; scSet(code, 0); scRenderShelf();
+        return;
+      }
+      SC.eList = others;
+      scESave();
+    }
+    function scESave() {
+      var code = SC.editing, p = scFind(code); if (!p) return;
+      if (!SC.eList.length) { alert('لازم يضل رف واحد على الأقل'); return; }
+      var val = SC.eList.join(' ');
+      var btns = document.querySelectorAll('.sc-ep button'); btns.forEach(function (b) { b.disabled = true; });
+      google.script.run.withSuccessHandler(function (r) {
+        p.shelf = (r && r.shelf != null) ? String(r.shelf) : val;
+        SC.editing = null;
+        try { showToast('📍 ' + code + ': ' + p.shelf); } catch (e) {}
+        scRenderShelf();
+      }).withFailureHandler(function (e) {
+        btns.forEach(function (b) { b.disabled = false; });
+        alert('ما انحفظ الرف: ' + String(e && e.message || e));
+      }).updateProductShelf(code, val);
     }
 
     function scFind(code) { for (var i = 0; i < SC.list.length; i++) if (SC.list[i].code === code) return SC.list[i]; return null; }
@@ -499,6 +571,27 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     .lv-A{background:#16a34a}.lv-B{background:#2563eb}.lv-C{background:#ea580c}.lv-F{background:#ca8a04;color:#1c1002}.lv-G{background:#9333ea}.lv-X{background:#475569}
     .sc-item{position:relative;border-right-width:6px !important}
     .lvb-A{border-right-color:#16a34a !important}.lvb-B{border-right-color:#2563eb !important}.lvb-C{border-right-color:#ea580c !important}.lvb-F{border-right-color:#ca8a04 !important}.lvb-G{border-right-color:#9333ea !important}
+    .sc-item{flex-wrap:wrap}
+    .sc-item.editing{border-color:#facc15 !important}
+    .sc-edit{position:absolute;top:-10px;left:8px;width:38px;height:34px;border-radius:10px;border:1px solid #334155;background:#1f2937;font-size:17px}
+    .sc-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+    .sc-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:8px;font-size:14px;font-weight:900;color:#fff;direction:ltr}
+    .sc-chip.big{font-size:17px;padding:6px 10px}
+    .sc-chip.cur{outline:3px solid #fff}
+    .sc-chip button{border:0;background:rgba(0,0,0,.3);color:#fff;border-radius:6px;width:26px;height:26px;font-size:14px;font-weight:900}
+    .sc-ep{flex-basis:100%;margin-top:10px;padding:10px;border-radius:12px;background:#0b1220;border:1px dashed #475569}
+    .sc-ep-t{font-size:13px;color:#94a3b8;font-weight:800;margin:6px 0 2px}
+    .sc-warn{color:#fca5a5;font-weight:800}
+    .sc-pick{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:4px}
+    .sc-L{width:40px;height:40px;border-radius:10px;border:2px solid transparent;color:#fff;font-weight:900;font-size:17px;opacity:.55}
+    .sc-L.on{opacity:1;border-color:#fff}
+    .sc-n{width:38px;height:40px;border-radius:10px;border:1px solid #334155;background:#1f2937;color:#fff;font-size:20px;font-weight:900}
+    .sc-pick input{width:56px;height:40px;box-sizing:border-box;text-align:center;font-size:18px;font-weight:900;border-radius:10px;border:1px solid #475569;background:#111827;color:#fff}
+    .sc-ep-b{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+    .sc-ep-b button{flex:1 1 auto;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid #334155;background:#1f2937;color:#fff;font-weight:900;font-size:14px}
+    .sc-ep-b .b-move{background:#2563eb;border-color:#2563eb}
+    .sc-ep-b .b-none{background:#7f1d1d;border-color:#991b1b}
+    .sc-ep-b .b-save{background:#22c55e;border-color:#22c55e;color:#052e16;font-size:16px}
     .sc-badge{position:absolute;top:-8px;right:10px;padding:2px 9px;border-radius:8px;font-size:14px;font-weight:900;color:#fff;direction:ltr}
     .sc-item{margin-top:14px}
     .sc-none{color:#64748b;font-size:13px;padding:4px 4px 8px}
