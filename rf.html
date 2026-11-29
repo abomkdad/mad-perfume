@@ -457,7 +457,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} }
     }
 
-    function scPick(shelf) { scOpenSel(shelf, [shelf]); }
+    function scPick(shelf) { SC.hideEmpty = false; scOpenSel(shelf, [shelf]); }
     function scOpenSel(title, shelves) {
       SC.shelf = title; SC.sel = shelves; SC.edits = {};
       if (SC.list.length) scRenderShelf();
@@ -469,7 +469,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       var m = /^\s*(?:MAD-?)?RACK\s*-?\s*(\d{1,2}|G)\s*$/i.exec(str) || /mad-parfumeur\.com\/rf(?:\.html)?\/?\?(?:.*&)?rack=(\d{1,2}|G)\b/i.exec(str);
       if (!m) return null;
       var k = m[1].toUpperCase();
-      if (k === 'G') return { title: 'المخزن G', shelves: ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7'] };
+      if (k === 'G') { var gs = []; for (var g = 1; g <= 30; g++) gs.push('G' + g); return { title: 'المنطقة G', shelves: gs, hideEmpty: true }; }
       var n = parseInt(k, 10);
       return { title: 'الرف ' + n, shelves: ['A' + n, 'B' + n, 'C' + n] };
     }
@@ -478,7 +478,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       if (SC.shelf && Object.keys(SC.edits).length && !confirm('في كميات ما انحفظت. تفتح رف ثاني بدون حفظ؟')) return true;
       var ov = document.getElementById('scOv');
       if (!ov.classList.contains('open')) { ov.classList.add('open'); document.documentElement.style.overflow = 'hidden'; }
-      scOpenSel(r.title, r.shelves);
+      scOpenSel(r.title, r.shelves); SC.hideEmpty = !!r.hideEmpty;
       scLoad();
       if (navigator.vibrate) navigator.vibrate(60);
       return true;
@@ -494,7 +494,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     });
 
     function scLv(sh) { var m = /^([A-Z])\d+$/.exec(sh); return m && 'ABCFG'.indexOf(m[1]) >= 0 ? m[1] : 'X'; }
-    function scLvName(l) { return { A: 'المستوى الأول (تحت)', B: 'المستوى الثاني (نص)', C: 'المستوى الثالث (فوق)', F: 'طبلية عالأرض', G: 'المخزن الجانبي', X: 'رف' }[l]; }
+    function scLvName(l) { return { A: 'المستوى الأول (تحت)', B: 'المستوى الثاني (نص)', C: 'المستوى الثالث (فوق)', F: 'طبلية عالأرض', G: 'المنطقة G', X: 'رف' }[l]; }
     function scRenderShelf() {
       var map = scShelfMap(), sel = SC.sel && SC.sel.length ? SC.sel : [SC.shelf], seen = {}, total = 0, html = '';
       sel.forEach(function (shelf) {
@@ -503,6 +503,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
         items.forEach(function (p) { seen[p.code] = 1; });
         total += items.length;
         var lv = scLv(shelf);
+        if (SC.hideEmpty && !items.length) return;
         html += '<div class="sc-sec lv-' + lv + '"><b>' + scEsc(shelf) + '</b><span>' + scLvName(lv) + ' · ' + items.length + ' منتج</span></div>';
         html += items.map(function (p) {
           var others = scShelves(p).filter(function (s) { return s !== shelf && s !== 'بدون رف'; });
@@ -651,7 +652,18 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       })(0);
     }
 
+    // زر G (المنطقة G، G1..G30) بكرت تعديل المنتج
+    function scPatchCountCard() {
+      var a = document.querySelector('#ccShelfPk .cc-L[data-l="F"]');
+      if (!a || document.querySelector('#ccShelfPk .cc-L[data-l="G"]')) return;
+      var g = document.createElement('button');
+      g.type = 'button'; g.className = 'cc-L'; g.setAttribute('data-l', 'G'); g.textContent = 'G منطقة';
+      g.onclick = function () { ccL('G'); };
+      a.parentNode.appendChild(g);
+      a.parentNode.style.gridTemplateColumns = 'repeat(5,minmax(0,1fr))';
+    }
     function madAddShelfCount() {
+      scPatchCountCard();
       if (document.getElementById('scOv')) return;
       var st = document.createElement('style');
       st.textContent = `
@@ -726,6 +738,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
         '<div class="sc-ov" id="scOv"><div class="sc-head"><button class="sc-btn" id="scBack" type="button" onclick="if(!Object.keys(SC.edits).length||confirm(\'في كميات ما انحفظت. ترجع بدون حفظ؟\'))scRenderShelves()">→ الرفوف</button><h3 id="scTitle">📋 الجرد</h3><button class="sc-btn sc-scan" type="button" onclick="scScan()">📷 رف</button><button class="sc-btn" type="button" onclick="scClose()">✕</button></div>' +
         '<div id="scBody"></div><div class="sc-foot" id="scFoot" style="display:none"><div id="scMsg"></div><button id="scSave" type="button" onclick="scSaveAll()" disabled>ما في تعديلات</button></div></div>';
       while (w.firstChild) document.body.appendChild(w.firstChild);
+      scPatchCountCard();
       // رابط الرف من أي كاميرا: /rf?rack=12 يفتح الرف مباشرة
       try {
         var rq = new URLSearchParams(location.search).get('rack');
