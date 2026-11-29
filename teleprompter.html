@@ -65,7 +65,7 @@
 <section id="editor">
   <textarea id="script" placeholder="الصق السكريبت هنا..."></textarea>
   <div class="row">حجم الخط <input type="range" id="sizeE" min="20" max="96" value="40"><span class="v" id="sizeEv">40</span></div>
-  <div class="row">السرعة <input type="range" id="speedE" min="1" max="20" value="6"><span class="v" id="speedEv">6</span></div>
+  <div class="row" style="display:none">السرعة <input type="range" id="speedE" min="1" max="20" value="6"><span class="v" id="speedEv">6</span></div>
 </section>
 
 <!-- شاشة القراءة -->
@@ -78,7 +78,7 @@
 
 <div class="bar" id="liveControls" style="display:none">
   <div class="ctl"><button id="fMinus">A−</button><div class="lbl">الخط<b id="sizev">40</b></div><button id="fPlus">A+</button></div>
-  <div class="ctl"><button id="sMinus">−</button><div class="lbl">السرعة<b id="speedv">6</b></div><button id="sPlus">+</button></div>
+  <div class="ctl" style="display:none"><button id="sMinus">−</button><div class="lbl">السرعة<b id="speedv">6</b></div><button id="sPlus">+</button></div>
 </div>
 
 <div class="bar">
@@ -157,8 +157,9 @@
     }
     last=ts; raf=requestAnimationFrame(tick);
   }
+  const AUTO_SCROLL=false; // التحريك يدوي فقط (بالإصبع/الماوس)
   function setScroll(on){
-    scrolling=on; btnScroll.textContent=on?'⏸ إيقاف التحريك':'▶ تحريك';
+    on=on&&AUTO_SCROLL; scrolling=on; btnScroll.textContent=on?'⏸ إيقاف التحريك':'▶ تحريك';
     if(on&&!raf){last=0;raf=requestAnimationFrame(tick)}
   }
   btnScroll.onclick=()=>setScroll(!scrolling);
@@ -202,7 +203,7 @@
     prompter.style.display=rec?'block':'none';
     live.style.display=rec?'flex':'none';
     btnStart.classList.toggle('hidden',rec);
-    [btnPause,btnStop,btnScroll].forEach(b=>b.classList.toggle('hidden',!rec));
+    [btnPause,btnStop].forEach(b=>b.classList.toggle('hidden',!rec));
     btnUndo.classList.add('hidden');
     btnEdit.classList.add('hidden');
     list.style.display=rec?'none':'flex';
