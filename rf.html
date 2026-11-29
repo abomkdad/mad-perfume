@@ -174,7 +174,44 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       closeScanner();
       ocrRead(c);
     }
+    // القراءة الذكية: Gemini عبر n8n (المفتاح محفوظ هناك مش بالصفحة)، وإذا ما زبط بنرجع لـ Tesseract
+    var GEMINI_HOOK = 'https://madperfume.app.n8n.cloud/webhook/mad-carton-label';
+    function ocrSmart(canvas) {
+      var k = Math.min(1, 1280 / Math.max(canvas.width, canvas.height)), c = canvas;
+      if (k < 1) { c = document.createElement('canvas'); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height); }
+      var b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
+      var ctl = window.AbortController ? new AbortController() : null;
+      var t = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
+      return fetch(GEMINI_HOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: b64, mime: 'image/jpeg' }), signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (j) {
+          if (typeof j === 'string') j = JSON.parse(j);
+          if (Array.isArray(j)) j = j[0] || {};
+          var code = String(j.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+          var base = ocrParse(String(j.raw || '') + '\n' + String(j.category || '') + '\n' + String(j.name_line || ''));
+          var g = String(j.gender || '').toLowerCase();
+          return {
+            codes: code ? [code].concat(base.codes.filter(function (x) { return x !== code; })) : base.codes,
+            amount: parseInt(j.amount, 10) || base.amount,
+            female: g === 'female' || (g !== 'male' && base.female),
+            male: g === 'male' || (g !== 'female' && base.male),
+            gold: j.gold === true || j.gold === 'true' || base.gold,
+            name: ocrNorm(String(j.category || '') + ' ' + String(j.name_line || '')) || base.name,
+            via: 'gemini'
+          };
+        });
+    }
     function ocrRead(canvas) {
+      ocrBusy('📦 جاري قراءة ملصق الكرتونة...');
+      return ocrSmart(canvas).then(function (info) {
+        if (!info.codes.length) throw new Error('no code');
+        ocrBusy(''); window.__lastOcrInfo = info; ocrHandleInfo(info); return info;
+      }).catch(function (e) {
+        console.warn('Gemini read failed, using Tesseract:', e);
+        return ocrReadLocal(canvas);
+      });
+    }
+    function ocrReadLocal(canvas) {
       ocrBusy('📦 جاري قراءة ملصق الكرتونة...');
       return ocrWorker().then(function (w) { return w.recognize(canvas); }).then(function (r) {
         ocrBusy('');
@@ -237,8 +274,9 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       if (typeof openCount === 'function') openCount(p);
       showToast('📦 ' + p.code + (info.amount ? ' · ' + info.amount + ' حبة بالكرتونة' : '') + (p.shelf ? ' · الرف ' + p.shelf : ''));
     }
-    function ocrHandle(txt) {
-      var info = ocrParse(txt), r = ocrCandidates(info);
+    function ocrHandle(txt) { ocrHandleInfo(ocrParse(txt)); }
+    function ocrHandleInfo(info) {
+      var r = ocrCandidates(info);
       if (r.list.length === 1) { ocrOpenProduct(r.list[0], info); return; }
       var box = document.createElement('div');
       box.id = 'ocrPick'; box.className = 'ocr-pick';
