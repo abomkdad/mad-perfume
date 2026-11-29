@@ -1,0 +1,281 @@
+/* MAD — مساعد المخزن الذكي (Gemini)
+ * زر عائم بأي صفحة: بيقرأ ملصق كرتونة MAD بالكاميرا، وبيفهم جملة مكتوبة أو محكية
+ * مثل «X102 أربعين حبة على A5»، وبيعرض كرت المنتج مع الرفوف وبيحفظ الكمية/الرف بالشيت.
+ * مفتاح Gemini محفوظ بسكريبت MAD Orders v2 (نشر منفصل)، مش بالصفحة.
+ */
+(function () {
+  if (window.__madAssistant) return;
+  window.__madAssistant = true;
+
+  var API = 'https://script.google.com/macros/s/AKfycbyctz_KmDwfvjk3aGM5gwRbCX-msE8K8TCHHgfMRhlyoW0yQyCn0qVzvN87Bbg8WZ3BcA/exec';
+  var GEM = 'https://script.google.com/macros/s/AKfycbzzHc5y7cmhXUqsnEFIJHbNR5u1FU7gaI-r_I62sKn_Vu1co-qMqoAQszWlNQ-gaDlz1w/exec';
+  var LV = { A: '#16a34a', B: '#2563eb', C: '#ea580c', F: '#ca8a04', G: '#9333ea' };
+
+  var P = null, PLoading = null, cur = null, warmAt = 0;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function norm(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(); }
+  function $(id) { return document.getElementById(id); }
+
+  function postJson(url, body, ms) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var t = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 20000);
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function api(fn, args) {
+    return postJson(API, { __madApi: 'call', fn: fn, args: args || [] }, 30000).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || 'خطأ بالاتصال');
+      return j.result;
+    });
+  }
+  function gem(body) {
+    return postJson(GEM, body, 20000).then(function (j) {
+      if (typeof j === 'string') j = JSON.parse(j);
+      if (j && j.ok === false) throw new Error(j.error || 'Gemini');
+      return j || {};
+    });
+  }
+  function warm() {
+    if (Date.now() - warmAt < 120000) return;
+    warmAt = Date.now();
+    try { fetch(GEM + '?page=status', { mode: 'no-cors' }); } catch (e) {}
+  }
+
+  function normP(p) {
+    return { code: String(p.code || ''), name: String(p.name || ''), brand: String(p.brand || ''), image: String(p.image || ''), shelf: String(p.shelf || ''), stock: Math.max(0, parseInt(p.stock, 10) || 0), barcode: String(p.barcode || '') };
+  }
+  function products() {
+    if (typeof window.products !== 'undefined' && window.products && window.products.length) return Promise.resolve(window.products);
+    if (P) return Promise.resolve(P);
+    if (PLoading) return PLoading;
+    PLoading = api('getProducts').then(function (d) { P = (d || []).map(normP); return P; }).catch(function (e) { PLoading = null; throw e; });
+    return PLoading;
+  }
+  function shelves(p) {
+    var raw = String(p.shelf || '').trim();
+    if (!raw) return [];
+    return raw.split(/[,،;\/|]+|\s+(?=[A-Za-z]\s*-?\s*\d)/).map(function (s) {
+      s = s.trim(); var m = /^([A-Za-z])\s*-?\s*(\d+)$/.exec(s); return m ? m[1].toUpperCase() + parseInt(m[2], 10) : s;
+    }).filter(function (s, i, a) { return s && /[0-9A-Za-z؀-ۿ]/.test(s) && a.indexOf(s) === i; });
+  }
+  function chip(s, big) {
+    var c = LV[(/^([A-Z])\d+$/.exec(s) || [])[1]] || '#475569';
+    return '<span class="mada-chip' + (big ? ' big' : '') + '" style="background:' + c + '">' + esc(s) + '</span>';
+  }
+
+  // ---- مطابقة المنتج ----
+  function candidates(list, info) {
+    var codes = info.codes || [];
+    for (var i = 0; i < codes.length; i++) {
+      var c = norm(codes[i]), base = c.split(' ')[0];
+      if (!base) continue;
+      var hits = list.filter(function (p) { var n = norm(p.code); return n === c || n === base || n.indexOf(base + ' ') === 0; });
+      if (!hits.length) continue;
+      var scored = hits.map(function (p) {
+        var n = norm(p.code), b = String(p.brand || '').toUpperCase(), s = 0;
+        if (n === c && c.indexOf(' ') > 0) s += 30;
+        var isW = /\bXF\b/.test(n) || b === 'WOMEN' || b === 'نسائي', isM = /\bXM\b/.test(n) || b === 'MEN' || b === 'رجالي';
+        if (info.female) s += isW ? 10 : (isM ? -20 : 0);
+        if (info.male) s += isM ? 10 : (isW ? -20 : 0);
+        if (/BODY|דאודורנט|\bEXTRA\b/.test(n + ' ' + b) && !/BODY|EXTRA/.test(c)) s -= 15;
+        if (/GOLD/.test(n)) s += info.gold ? 6 : -3; else s += info.gold ? -3 : 3;
+        return { p: p, s: s };
+      }).filter(function (o) { return o.s > -10; });
+      scored.sort(function (a, b) { return b.s - a.s; });
+      if (scored.length) return scored;
+    }
+    return [];
+  }
+
+  // ---- الواجهة ----
+  function css() {
+    if ($('madaCss')) return;
+    var st = document.createElement('style');
+    st.id = 'madaCss';
+    st.textContent = [
+      '.mada-fab{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:8600;height:54px;padding:0 16px 0 12px;border-radius:27px;border:0;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;font:900 16px Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.45);display:flex;align-items:center;gap:6px}',
+      '.mada-fab span{font-size:24px}',
+      '.mada-ov{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;font-family:Arial,sans-serif}',
+      '.mada-ov.open{display:flex}',
+      '.mada-sheet{width:100%;max-width:560px;max-height:92vh;overflow:auto;background:#0f172a;color:#e5e7eb;border-radius:20px 20px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 16px);direction:rtl}',
+      '.mada-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}',
+      '.mada-head h3{flex:1;margin:0;font-size:20px}',
+      '.mada-x{width:42px;height:42px;border-radius:12px;border:1px solid #334155;background:#1f2937;color:#fff;font-size:18px}',
+      '.mada-intro{color:#94a3b8;font-size:14px;line-height:1.6;margin:0 0 12px}',
+      '.mada-big{display:flex;align-items:center;gap:12px;width:100%;text-align:right;padding:14px;margin-bottom:10px;border-radius:16px;border:1px solid #334155;background:#1e293b;color:#fff}',
+      '.mada-big .i{font-size:30px}',
+      '.mada-big b{display:block;font-size:17px}',
+      '.mada-big small{color:#94a3b8;font-size:13px}',
+      '.mada-big.pri{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#d97706;color:#1c1002}',
+      '.mada-big.pri small{color:#3b2503}',
+      '.mada-row{display:flex;gap:8px;margin:6px 0 10px}',
+      '.mada-row input{flex:1;min-width:0;height:50px;box-sizing:border-box;padding:0 12px;border-radius:14px;border:1px solid #475569;background:#111827;color:#fff;font-size:16px}',
+      '.mada-row button{height:50px;padding:0 16px;border-radius:14px;border:0;background:#22c55e;color:#052e16;font-weight:900;font-size:16px}',
+      '.mada-hint{color:#64748b;font-size:12px;margin:-4px 2px 10px}',
+      '.mada-mini{display:flex;gap:8px;margin-bottom:10px}',
+      '.mada-mini button{flex:1;min-height:46px;border-radius:12px;border:1px solid #334155;background:#1f2937;color:#fff;font-weight:800;font-size:14px}',
+      '.mada-busy{text-align:center;padding:18px;color:#93c5fd;font-weight:900;font-size:16px}',
+      '.mada-err{padding:12px;border-radius:12px;background:#450a0a;color:#fecaca;font-weight:800;margin-bottom:10px}',
+      '.mada-card{border:1px solid #334155;border-radius:16px;padding:12px;background:#111827;margin-bottom:10px}',
+      '.mada-top{display:flex;gap:12px;align-items:center}',
+      '.mada-top img{width:74px;height:74px;object-fit:contain;border-radius:12px;background:#fff;flex:0 0 auto}',
+      '.mada-top b{font-size:20px;display:block}',
+      '.mada-top small{color:#94a3b8;font-size:13px}',
+      '.mada-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}',
+      '.mada-chip{display:inline-block;padding:3px 9px;border-radius:8px;color:#fff;font-weight:900;font-size:14px;direction:ltr}',
+      '.mada-chip.big{font-size:18px;padding:6px 12px}',
+      '.mada-note{margin-top:8px;padding:8px 10px;border-radius:10px;background:#1e293b;color:#fde68a;font-size:14px;font-weight:700}',
+      '.mada-qty{display:flex;align-items:center;gap:6px;margin-top:10px}',
+      '.mada-qty button{width:48px;height:50px;border-radius:12px;border:1px solid #334155;background:#1f2937;color:#fff;font-size:24px;font-weight:900}',
+      '.mada-qty input{flex:1;min-width:0;height:50px;text-align:center;font-size:24px;font-weight:900;border-radius:12px;border:1px solid #475569;background:#0b1220;color:#fff}',
+      '.mada-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}',
+      '.mada-acts button{flex:1 1 auto;min-height:48px;padding:8px 12px;border-radius:12px;border:1px solid #334155;background:#1f2937;color:#fff;font-weight:900;font-size:15px}',
+      '.mada-acts .save{background:#22c55e;border-color:#22c55e;color:#052e16}',
+      '.mada-acts .shelf{background:#2563eb;border-color:#2563eb}',
+      '.mada-pick{display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:8px;margin-bottom:8px;border-radius:12px;border:1px solid #334155;background:#1e293b;color:#fff}',
+      '.mada-pick img{width:50px;height:50px;object-fit:contain;border-radius:8px;background:#fff}',
+      '.mada-ok{padding:10px;border-radius:12px;background:#052e16;color:#86efac;font-weight:900;text-align:center;margin-top:8px}'
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  function build() {
+    css();
+    if ($('madaFab')) return;
+    var onRf = typeof window.scOpen === 'function';
+    var w = document.createElement('div');
+    w.innerHTML =
+      '<button class="mada-fab" id="madaFab" type="button" aria-label="مساعد المخزن"><span>🤖</span>مساعد المخزن</button>' +
+      '<div class="mada-ov" id="madaOv"><div class="mada-sheet">' +
+      '<div class="mada-head"><h3>🤖 مساعد المخزن</h3><button class="mada-x" type="button" id="madaX">✕</button></div>' +
+      '<p class="mada-intro">أهلين! صوّرلي ملصق الكرتونة وبقلّك شو جوّاها ووين رفّها، أو احكيلي شو بدك تسجّل.</p>' +
+      '<button class="mada-big pri" type="button" id="madaPhoto"><span class="i">📦</span><span><b>صوّر ملصق كرتونة MAD</b><small>بعرف المنتج وعدد الحبات ورفّه بدون ما تفتح الكرتونة</small></span></button>' +
+      '<div class="mada-row"><input id="madaTxt" type="text" enterkeyhint="send" autocomplete="off" placeholder="مثلاً: X102 أربعين حبة على A5"><button type="button" id="madaSend">إرسال</button></div>' +
+      '<div class="mada-hint">🎤 بتقدر تحكي بدل ما تكتب: اكبس على المايك بكيبورد التلفون. وبتقدر تسأل: «W191 وين موجود؟»</div>' +
+      (onRf ? '<div class="mada-mini"><button type="button" id="madaRack">📍 امسح ملصق رف</button><button type="button" id="madaCount">📋 جرد رف</button></div>' : '') +
+      '<div id="madaOut"></div>' +
+      '<input type="file" id="madaFile" accept="image/*" capture="environment" style="display:none">' +
+      '</div></div>';
+    while (w.firstChild) document.body.appendChild(w.firstChild);
+    $('madaFab').onclick = openA;
+    $('madaX').onclick = closeA;
+    $('madaOv').addEventListener('click', function (e) { if (e.target.id === 'madaOv') closeA(); });
+    $('madaPhoto').onclick = function () { $('madaFile').value = ''; $('madaFile').click(); };
+    $('madaFile').onchange = function () { var f = this.files && this.files[0]; if (f) readPhoto(f); };
+    $('madaSend').onclick = sendText;
+    $('madaTxt').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendText(); } });
+    if (onRf) {
+      $('madaRack').onclick = function () { closeA(); try { openScanner('rack'); } catch (e) {} };
+      $('madaCount').onclick = function () { closeA(); try { scOpen(); } catch (e) {} };
+    }
+  }
+  function openA() { warm(); products().catch(function () {}); $('madaOv').classList.add('open'); }
+  function closeA() { $('madaOv').classList.remove('open'); }
+  function out(html) { $('madaOut').innerHTML = html; }
+  function busy(t) { out('<div class="mada-busy">⏳ ' + esc(t) + '</div>'); }
+  function err(t) { out('<div class="mada-err">⚠️ ' + esc(t) + '</div>'); }
+
+  // ---- صورة الملصق ----
+  function readPhoto(file) {
+    busy('عم بقرأ الملصق...');
+    var img = new Image();
+    img.onload = function () {
+      var k = Math.min(1, 900 / Math.max(img.width, img.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      var b64 = c.toDataURL('image/jpeg', 0.75).split(',')[1];
+      Promise.all([gem({ action: 'carton_label', image: b64, mime: 'image/jpeg' }), products()]).then(function (r) {
+        var j = r[0], list = r[1], g = String(j.gender || '').toLowerCase();
+        var info = { codes: j.code ? [String(j.code)] : [], male: g === 'male', female: g === 'female', gold: j.gold === true || j.gold === 'true', amount: parseInt(j.amount, 10) || 0 };
+        if (!info.codes.length) { err('ما لقيت ملصق MAD واضح بالصورة. قرّب الكاميرا على الملصق وجرّب كمان مرة.'); return; }
+        var sc = candidates(list, info);
+        if (!sc.length) { err('قرأت الكود ' + info.codes[0] + ' بس مش موجود بالمنتجات.'); return; }
+        var note = '📦 قرأت: ' + [j.category, j.name_line].filter(Boolean).join(' · ') + (info.amount ? ' — ' + info.amount + ' حبة بالكرتونة' : '');
+        if (sc.length === 1 || sc[0].s - sc[1].s >= 6) showCard(sc[0].p, { note: note, carton: info.amount });
+        else choose(sc.map(function (o) { return o.p; }), { note: note, carton: info.amount });
+      }).catch(function (e) { err('ما قدرت أقرأ الملصق: ' + (e && e.message || e)); });
+    };
+    img.onerror = function () { err('الصورة ما انفتحت'); };
+    img.src = URL.createObjectURL(file);
+  }
+
+  // ---- جملة مكتوبة/محكية ----
+  function sendText() {
+    var t = String($('madaTxt').value || '').trim();
+    if (!t) { $('madaTxt').focus(); return; }
+    busy('عم بفهم طلبك...');
+    Promise.all([gem({ action: 'assist_text', text: t }), products()]).then(function (r) {
+      var j = r[0], list = r[1];
+      var code = String(j.code || '').trim();
+      if (!code) { err('ما فهمت كود المنتج. جرّب مثلاً: «X102 أربعين حبة على A5».'); return; }
+      var sc = candidates(list, { codes: [code], gold: /GOLD/i.test(code) });
+      if (!sc.length) { err('ما لقيت منتج بالكود ' + code + '.'); return; }
+      var ctx = { op: j.op || 'find', qty: j.qty == null ? null : parseInt(j.qty, 10), shelf: String(j.shelf || '').toUpperCase().replace(/\s+/g, ''), note: j.note ? '💬 ' + j.note : '' };
+      if (sc.length === 1 || sc[0].s - sc[1].s >= 6) showCard(sc[0].p, ctx); else choose(sc.map(function (o) { return o.p; }), ctx);
+    }).catch(function (e) { err('ما زبط: ' + (e && e.message || e)); });
+  }
+
+  function choose(list, ctx) {
+    var h = (ctx.note ? '<div class="mada-note">' + esc(ctx.note) + '</div>' : '') + '<p class="mada-intro" style="margin-top:10px">اختار المنتج الصح:</p>';
+    h += list.slice(0, 6).map(function (p, i) {
+      return '<button type="button" class="mada-pick" data-i="' + i + '"><img src="' + esc(p.image) + '" onerror="this.style.visibility=\'hidden\'"><span><b>' + esc(p.code) + '</b><br><small>' + esc(p.brand) + ' · ' + p.stock + ' حبة</small></span></button>';
+    }).join('');
+    out(h);
+    Array.prototype.forEach.call($('madaOut').querySelectorAll('.mada-pick'), function (b) {
+      b.onclick = function () { showCard(list[+b.getAttribute('data-i')], ctx); };
+    });
+  }
+
+  function showCard(p, ctx) {
+    cur = { p: p, ctx: ctx || {} };
+    var sh = shelves(p), c = cur.ctx, q = p.stock;
+    if (c.qty != null && !isNaN(c.qty)) q = c.op === 'add' ? p.stock + c.qty : c.qty;
+    var newShelf = c.shelf && /^[A-Z]\d{1,2}$/.test(c.shelf) && sh.indexOf(c.shelf) < 0 ? c.shelf : '';
+    var h = '<div class="mada-card">' +
+      '<div class="mada-top"><img src="' + esc(p.image) + '" onerror="this.style.visibility=\'hidden\'"><div><b>' + esc(p.code) + '</b><small>' + esc(p.brand || p.name) + ' · بالشيت: ' + p.stock + ' حبة</small></div></div>' +
+      '<div class="mada-chips">' + (sh.length ? sh.map(function (s) { return chip(s, true); }).join('') : '<small style="color:#fca5a5">ما إله رف مسجّل</small>') + '</div>' +
+      (c.note ? '<div class="mada-note">' + esc(c.note) + '</div>' : '') +
+      '<div class="mada-qty"><button type="button" id="madaPlus">+</button><input id="madaQ" type="number" inputmode="numeric" min="0" value="' + q + '"><button type="button" id="madaMinus">−</button></div>' +
+      (c.carton ? '<div class="mada-acts"><button type="button" id="madaAddCarton">➕ زيد كرتونة (' + c.carton + ' حبة)</button></div>' : '') +
+      '<div class="mada-acts"><button type="button" class="save" id="madaSave">💾 حفظ الكمية</button>' +
+      (newShelf ? '<button type="button" class="shelf" id="madaShelf">📍 زيد الرف ' + esc(newShelf) + '</button>' : '') +
+      (typeof window.openCount === 'function' ? '<button type="button" id="madaFull">✏️ الكرت الكامل</button>' : '') +
+      '</div><div id="madaMsg"></div></div>';
+    out(h);
+    $('madaPlus').onclick = function () { $('madaQ').value = (parseInt($('madaQ').value, 10) || 0) + 1; };
+    $('madaMinus').onclick = function () { $('madaQ').value = Math.max(0, (parseInt($('madaQ').value, 10) || 0) - 1); };
+    if ($('madaAddCarton')) $('madaAddCarton').onclick = function () { $('madaQ').value = (parseInt($('madaQ').value, 10) || 0) + c.carton; };
+    $('madaSave').onclick = function () { saveQty(this); };
+    if ($('madaShelf')) $('madaShelf').onclick = function () { addShelf(newShelf, this); };
+    if ($('madaFull')) $('madaFull').onclick = function () { closeA(); try { openCount(p); } catch (e) {} };
+  }
+  function msg(t, ok) { $('madaMsg').innerHTML = '<div class="' + (ok ? 'mada-ok' : 'mada-err') + '">' + esc(t) + '</div>'; }
+  function refreshHost() { try { if (typeof window.renderProducts === 'function') window.renderProducts(); } catch (e) {} }
+  function saveQty(btn) {
+    var v = String($('madaQ').value).trim();
+    if (!/^\d+$/.test(v)) { msg('اكتب كمية صحيحة', false); return; }
+    btn.disabled = true;
+    api('updateProductStock', [cur.p.code, parseInt(v, 10)]).then(function (r) {
+      cur.p.stock = r && r.stock != null ? r.stock : parseInt(v, 10);
+      btn.disabled = false; refreshHost();
+      msg('✓ انحفظت الكمية: ' + cur.p.code + ' = ' + cur.p.stock, true);
+      if (navigator.vibrate) navigator.vibrate(60);
+    }).catch(function (e) { btn.disabled = false; msg('ما انحفظ: ' + (e && e.message || e), false); });
+  }
+  function addShelf(s, btn) {
+    var list = shelves(cur.p); if (list.indexOf(s) < 0) list.push(s);
+    btn.disabled = true;
+    api('updateProductShelf', [cur.p.code, list.join(' ')]).then(function (r) {
+      cur.p.shelf = r && r.shelf != null ? String(r.shelf) : list.join(' ');
+      refreshHost();
+      showCard(cur.p, { note: '✓ انضاف الرف ' + s });
+    }).catch(function (e) { btn.disabled = false; msg('ما انحفظ الرف: ' + (e && e.message || e), false); });
+  }
+
+  function boot() { build(); warm(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  window.madAssistantMount = build;
+})();
