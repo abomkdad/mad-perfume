@@ -342,10 +342,11 @@
     Promise.all([gem(body), products()]).then(function (r) {
       var j = r[0], list = r[1];
       var code = String(j.code || '').trim();
+      if (j.op === 'shelf' && j.shelf && !code) { retried = 0; showShelf(list, String(j.shelf).toUpperCase().replace(/\s+/g, ''), voice); return; }
       var heard = j.heard ? '🎤 سمعت: «' + j.heard + '»' : (j.note ? '💬 ' + j.note : '');
       if (!code) { askAgain((heard ? heard + ' — ' : '') + (j.heard === '' || /ما سمعت/.test(j.note || '') ? 'ما سمعتك منيح' : 'ما فهمت أي منتج بدك')); return; }
       retried = 0;
-      var ctx = { op: j.op || 'find', qty: j.qty == null ? null : parseInt(j.qty, 10), shelf: String(j.shelf || '').toUpperCase().replace(/\s+/g, ''), note: heard, speak: voice };
+      var ctx = { op: j.op || 'find', qty: j.qty == null ? null : parseInt(j.qty, 10), cartons: j.cartons == null ? null : parseInt(j.cartons, 10), shelf: String(j.shelf || '').toUpperCase().replace(/\s+/g, ''), from: String(j.from_shelf || '').toUpperCase().replace(/\s+/g, ''), note: heard, speak: voice };
       var ex = byExact(list, code);
       if (ex) { showCard(ex, ctx); return; }
       var sc = candidates(list, { codes: [code], gold: /GOLD/i.test(code) });
@@ -382,12 +383,22 @@
   function showCard(p, ctx) {
     cur = { p: p, ctx: ctx || {} };
     var sh = shelves(p), c = cur.ctx, q = p.stock;
+    var box = boxSize(p), cartonNote = '';
+    if ((c.qty == null || isNaN(c.qty)) && c.cartons) {
+      if (box) { c.qty = c.cartons * box; cartonNote = c.cartons + ' كرتونة = ' + c.qty + ' حبة'; }
+      else cartonNote = 'ما بعرف كم حبة بكرتونة هالمنتج، اكتب الكمية بالحبة';
+    }
     if (c.qty != null && !isNaN(c.qty)) q = c.op === 'add' ? p.stock + c.qty : c.qty;
-    var newShelf = c.shelf && /^[A-Z]\d{1,2}$/.test(c.shelf) && sh.indexOf(c.shelf) < 0 ? c.shelf : '';
+    var isMove = c.op === 'move' && c.shelf && /^[A-Z]\d{1,2}$/.test(c.shelf);
+    var newShelf = !isMove && c.shelf && /^[A-Z]\d{1,2}$/.test(c.shelf) && sh.indexOf(c.shelf) < 0 ? c.shelf : '';
+    var moveFrom = isMove ? (c.from && sh.indexOf(c.from) >= 0 ? c.from : (sh.length === 1 ? sh[0] : '')) : '';
+    if (isMove && c.from && sh.indexOf(c.from) < 0) cartonNote = (cartonNote ? cartonNote + ' — ' : '') + p.code + ' مش مسجّل على ' + c.from + (sh.length ? '، مسجّل على ' + sh.join(' و ') : '');
     var h = '<div class="mada-card">' +
       '<div class="mada-top"><img src="' + esc(p.image) + '" onerror="this.style.visibility=\'hidden\'"><div><b>' + esc(p.code) + '</b><small>' + esc(p.brand || p.name) + ' · بالشيت: ' + p.stock + ' حبة</small></div></div>' +
       '<div class="mada-chips">' + (sh.length ? sh.map(function (s) { return chip(s, true); }).join('') : '<small style="color:#fca5a5">ما إله رف مسجّل</small>') + '</div>' +
       (c.note ? '<div class="mada-note">' + esc(c.note) + '</div>' : '') +
+      (cartonNote ? '<div class="mada-note">📦 ' + esc(cartonNote) + '</div>' : '') +
+      (isMove ? '<div class="mada-acts"><button type="button" class="shelf" id="madaMove">↪️ نقل ' + (moveFrom ? 'من ' + esc(moveFrom) + ' ' : '') + 'لـ ' + esc(c.shelf) + '</button></div>' : '') +
       '<div class="mada-qty"><button type="button" id="madaPlus">+</button><input id="madaQ" type="number" inputmode="numeric" min="0" value="' + q + '"><button type="button" id="madaMinus">−</button></div>' +
       (c.carton ? '<div class="mada-acts"><button type="button" id="madaAddCarton">➕ زيد كرتونة (' + c.carton + ' حبة)</button></div>' : '') +
       '<div class="mada-acts"><button type="button" class="save" id="madaSave">💾 حفظ الكمية</button>' +
@@ -400,6 +411,8 @@
       var line = p.code + ' ' + where + '، وبالشيت ' + p.stock + ' حبة.';
       if (c.qty != null && !isNaN(c.qty)) line += ' حطّيتلك الكمية ' + q + '، اكبس حفظ عشان أثبّتها.';
       if (newShelf) line += ' والرف ' + newShelf + ' مش مسجّل إله، إذا بدك اكبس زيد الرف.';
+      if (isMove) line += ' بدك أنقله ' + (moveFrom ? 'من ' + moveFrom + ' ' : '') + 'للرف ' + c.shelf + '؟ اكبس نقل.';
+      if (cartonNote) line += ' ' + cartonNote + '.';
       if (c.carton) line += ' بالكرتونة ' + c.carton + ' حبة.';
       say(line);
     }
@@ -408,7 +421,33 @@
     if ($('madaAddCarton')) $('madaAddCarton').onclick = function () { $('madaQ').value = (parseInt($('madaQ').value, 10) || 0) + c.carton; };
     $('madaSave').onclick = function () { saveQty(this); };
     if ($('madaShelf')) $('madaShelf').onclick = function () { addShelf(newShelf, this); };
+    if ($('madaMove')) $('madaMove').onclick = function () { moveShelf(moveFrom, c.shelf, this); };
     if ($('madaFull')) $('madaFull').onclick = function () { closeA(); try { openCount(p); } catch (e) {} };
+  }
+  function boxSize(p) { var b = String(p.brand || '').trim().toUpperCase(); return (b === 'MEN' || b === 'WOMEN' || b === 'رجالي' || b === 'نسائي') ? 48 : 0; }
+  function moveShelf(from, to, btn) {
+    var list = shelves(cur.p).filter(function (s) { return s !== from; });
+    if (list.indexOf(to) < 0) list.push(to);
+    btn.disabled = true;
+    api('updateProductShelf', [cur.p.code, list.join(' ')]).then(function (r) {
+      cur.p.shelf = r && r.shelf != null ? String(r.shelf) : list.join(' ');
+      refreshHost();
+      var t = '✓ انتقل ' + cur.p.code + (from ? ' من ' + from : '') + ' لـ ' + to;
+      showCard(cur.p, { note: t });
+      if (lastVoice) say('تمام، نقلته للرف ' + to);
+    }).catch(function (e) { btn.disabled = false; msg('ما انحفظ: ' + (e && e.message || e), false); });
+  }
+  function showShelf(list, shelf, voice) {
+    var items = list.filter(function (p) { return shelves(p).indexOf(shelf) >= 0; });
+    var h = '<div class="mada-note">📍 الرف ' + chip(shelf, true) + ' — ' + items.length + ' منتج</div>';
+    h += items.slice(0, 40).map(function (p, i) {
+      return '<button type="button" class="mada-pick" data-i="' + i + '"><img src="' + esc(p.image) + '" onerror="this.style.visibility=\'hidden\'"><span><b>' + esc(p.code) + '</b><br><small>' + esc(p.brand) + ' · ' + p.stock + ' حبة</small></span></button>';
+    }).join('') || '<div class="mada-err">ما في منتجات مسجّلة على هالرف</div>';
+    out(h);
+    Array.prototype.forEach.call($('madaOut').querySelectorAll('.mada-pick'), function (b) {
+      b.onclick = function () { showCard(items[+b.getAttribute('data-i')], {}); };
+    });
+    if (voice) say(items.length ? 'على الرف ' + shelf + ' في ' + items.length + ' منتجات: ' + items.slice(0, 6).map(function (p) { return p.code; }).join('، ') : 'ما في منتجات مسجّلة على الرف ' + shelf);
   }
   function msg(t, ok) { $('madaMsg').innerHTML = '<div class="' + (ok ? 'mada-ok' : 'mada-err') + '">' + esc(t) + '</div>'; }
   function refreshHost() { try { if (typeof window.renderProducts === 'function') window.renderProducts(); } catch (e) {} }
