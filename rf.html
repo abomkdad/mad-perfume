@@ -243,6 +243,221 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       wrap.innerHTML = '<div class="scanner" id="scanner"><video id="scanVideo" playsinline muted autoplay></video><div class="scan-box" id="scanBox"></div><div class="scan-top"><div class="title">امسح الباركود / QR / Data Matrix</div><button class="btn scan-close" type="button" onclick="closeScanner()">✕ إغلاق</button></div><div class="scan-msg" id="scanMsg"></div></div><div class="toast" id="toast"></div><button class="mad-fab" type="button" aria-label="مسح" onclick="openScanner()">📷</button>';
       while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
     }
+
+    // ===== جرد حسب الرف: اختار الرف ← تطلع كل المنتجات اللي عليه ← عدّل كمياتهن من نفس الصفحة =====
+    var SC = { list: [], shelf: '', filter: 'الكل', edits: {} };
+
+    function scEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function scNormShelf(s) {
+      s = String(s || '').trim();
+      var m = s.match(/^([A-Za-z])\s*-?\s*(\d+)$/);
+      return m ? m[1].toUpperCase() + parseInt(m[2], 10) : s;
+    }
+    function scShelves(p) {
+      var raw = String(p.shelf || '').trim();
+      if (!raw) return ['بدون رف'];
+      var parts = raw.split(/[,،;\/|]+|\s+(?=[A-Za-z]\s*-?\s*\d)/).map(scNormShelf).filter(function (x) { return x && /[0-9A-Za-z\u0600-\u06FF]/.test(x); });
+      return parts.length ? parts.filter(function (x, i) { return parts.indexOf(x) === i; }) : ['بدون رف'];
+    }
+    function scGroup(sh) { var m = sh.match(/^([A-Z])\d+$/); return m ? m[1] : 'أخرى'; }
+    function scSortKey(sh) {
+      var m = sh.match(/^([A-Z])(\d+)$/);
+      if (m) return [0, m[1], parseInt(m[2], 10)];
+      if (sh === 'بدون رف') return [2, 0, ''];
+      return [1, 0, sh];
+    }
+    function scCmp(a, b) {
+      var x = scSortKey(a), y = scSortKey(b);
+      for (var i = 0; i < 3; i++) { if (x[i] < y[i]) return -1; if (x[i] > y[i]) return 1; }
+      return 0;
+    }
+    function scMsg(t, ok) { var m = document.getElementById('scMsg'); if (!m) return; m.textContent = t || ''; m.style.color = ok ? '#4ade80' : '#fca5a5'; }
+
+    function scOpen() {
+      document.getElementById('scOv').classList.add('open');
+      document.documentElement.style.overflow = 'hidden';
+      SC.shelf = '';
+      scLoad();
+    }
+    function scClose() {
+      if (SC.shelf && Object.keys(SC.edits).length && !confirm('في كميات ما انحفظت. تطلع بدون حفظ؟')) return;
+      document.getElementById('scOv').classList.remove('open');
+      document.documentElement.style.overflow = '';
+      SC.edits = {};
+      try { if (typeof loadProducts === 'function') loadProducts(true); } catch (e) {}
+    }
+    function scLoad() {
+      document.getElementById('scBody').innerHTML = '<div class="sc-empty">⏳ جاري تحميل المنتجات...</div>';
+      google.script.run.withSuccessHandler(function (data) {
+        SC.list = (data || []).map(function (p) {
+          return { code: String(p.code || ''), name: String(p.name || ''), image: String(p.image || ''), shelf: String(p.shelf || ''), stock: Math.max(0, parseInt(p.stock, 10) || 0) };
+        });
+        SC.shelf ? scRenderShelf() : scRenderShelves();
+      }).withFailureHandler(function (e) {
+        document.getElementById('scBody').innerHTML = '<div class="sc-empty">⚠️ ما قدرنا نحمّل المنتجات<br><small>' + scEsc(e && e.message || e) + '</small><br><button class="sc-btn" type="button" onclick="scLoad()">حاول مرة ثانية</button></div>';
+      }).getProducts();
+    }
+
+    function scShelfMap() {
+      var map = {};
+      SC.list.forEach(function (p) { scShelves(p).forEach(function (s) { (map[s] = map[s] || []).push(p); }); });
+      return map;
+    }
+
+    function scRenderShelves() {
+      SC.shelf = ''; SC.edits = {};
+      document.getElementById('scTitle').textContent = '📋 الجرد — اختار الرف';
+      document.getElementById('scBack').style.display = 'none';
+      document.getElementById('scFoot').style.display = 'none';
+      var map = scShelfMap(), shelves = Object.keys(map).sort(scCmp);
+      var letters = []; shelves.forEach(function (s) { var g = scGroup(s); if (g !== 'أخرى' && letters.indexOf(g) < 0) letters.push(g); }); letters.sort();
+      var groups = ['الكل'].concat(letters, shelves.some(function (s) { return scGroup(s) === 'أخرى'; }) ? ['أخرى'] : []);
+      var q = String((document.getElementById('scSearch') || {}).value || '').trim().toUpperCase();
+      var shown = shelves.filter(function (s) {
+        var g = scGroup(s);
+        var gOk = SC.filter === 'الكل' || g === SC.filter || false;
+        return gOk && (!q || s.toUpperCase().indexOf(q) >= 0);
+      });
+      var html = '<input id="scSearch" class="sc-search" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" placeholder="ابحث عن رف (مثلاً B12)" value="' + scEsc(q) + '" oninput="scRenderShelvesKeep()">';
+      html += '<div class="sc-tabs">' + groups.map(function (g) {
+        return '<button type="button" class="sc-tab' + (g === SC.filter ? ' on' : '') + '" onclick="SC.filter=\'' + g + '\';scRenderShelves()">' + (g === 'الكل' || g === 'أخرى' ? g : 'مستوى ' + g) + '</button>';
+      }).join('') + '</div>';
+      html += '<div class="sc-grid">' + (shown.map(function (s) {
+        var items = map[s], total = items.reduce(function (t, p) { return t + p.stock; }, 0);
+        return '<button type="button" class="sc-shelf" onclick="scPick(\'' + s.replace(/'/g, "\\'") + '\')"><b>' + scEsc(s) + '</b><span>' + items.length + ' منتج</span><small>' + total + ' حبة</small></button>';
+      }).join('') || '<div class="sc-empty">ما في رفوف</div>') + '</div>';
+      document.getElementById('scBody').innerHTML = html;
+    }
+    function scRenderShelvesKeep() {
+      var el = document.getElementById('scSearch'), pos = el ? el.selectionStart : 0;
+      scRenderShelves();
+      el = document.getElementById('scSearch');
+      if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} }
+    }
+
+    function scPick(shelf) { SC.shelf = shelf; SC.edits = {}; scRenderShelf(); document.getElementById('scBody').scrollTop = 0; }
+
+    function scRenderShelf() {
+      var shelf = SC.shelf, map = scShelfMap(), items = (map[shelf] || []).slice();
+      items.sort(function (a, b) { return a.code.localeCompare(b.code, undefined, { numeric: true }); });
+      document.getElementById('scTitle').textContent = '📍 الرف ' + shelf + ' — ' + items.length + ' منتج';
+      document.getElementById('scBack').style.display = '';
+      document.getElementById('scFoot').style.display = items.length ? 'flex' : 'none';
+      document.getElementById('scBody').innerHTML = items.map(function (p) {
+        var others = scShelves(p).filter(function (s) { return s !== shelf && s !== 'بدون رف'; });
+        var val = SC.edits[p.code] != null ? SC.edits[p.code] : p.stock;
+        var c = p.code.replace(/'/g, "\\'");
+        return '<div class="sc-item' + (SC.edits[p.code] != null ? ' dirty' : '') + '" id="sci_' + scEsc(p.code) + '">' +
+          '<img loading="lazy" src="' + scEsc(p.image) + '" onerror="this.style.visibility=\'hidden\'">' +
+          '<div class="sc-info"><div class="sc-name">' + scEsc(p.name) + '</div><div class="sc-code">' + scEsc(p.code) + ' · كان: ' + p.stock + '</div>' +
+          (others.length ? '<div class="sc-also">⚠️ كمان على: ' + scEsc(others.join(' ، ')) + ' — اكتب الكمية الإجمالية</div>' : '') + '</div>' +
+          '<div class="sc-qty"><button type="button" onclick="scStep(\'' + c + '\',1)">+</button>' +
+          '<input type="number" min="0" step="1" inputmode="numeric" enterkeyhint="next" value="' + val + '" oninput="scIn(\'' + c + '\',this)" onfocus="this.select()" onkeydown="scKey(event,this)">' +
+          '<button type="button" onclick="scStep(\'' + c + '\',-1)">−</button></div></div>';
+      }).join('') || '<div class="sc-empty">ما في منتجات على هذا الرف</div>';
+      scCount();
+    }
+
+    function scFind(code) { for (var i = 0; i < SC.list.length; i++) if (SC.list[i].code === code) return SC.list[i]; return null; }
+    function scSet(code, v) {
+      var p = scFind(code); if (!p) return;
+      v = Math.max(0, parseInt(v, 10) || 0);
+      if (v === p.stock) delete SC.edits[code]; else SC.edits[code] = v;
+      var row = document.getElementById('sci_' + code);
+      if (row) row.classList.toggle('dirty', SC.edits[code] != null);
+      scCount();
+    }
+    function scIn(code, inp) { if (String(inp.value).trim() === '') return; scSet(code, inp.value); }
+    function scStep(code, d) {
+      var row = document.getElementById('sci_' + code), inp = row && row.querySelector('input');
+      if (!inp) return;
+      inp.value = Math.max(0, (parseInt(inp.value, 10) || 0) + d);
+      scSet(code, inp.value);
+    }
+    function scKey(e, inp) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      var all = Array.prototype.slice.call(document.querySelectorAll('#scBody .sc-qty input')), i = all.indexOf(inp);
+      if (all[i + 1]) all[i + 1].focus(); else inp.blur();
+    }
+    function scCount() {
+      var n = Object.keys(SC.edits).length, b = document.getElementById('scSave');
+      if (b) { b.disabled = !n; b.textContent = n ? '💾 حفظ ' + n + ' تعديل' : 'ما في تعديلات'; }
+    }
+
+    function scSaveAll() {
+      var codes = Object.keys(SC.edits);
+      if (!codes.length) return;
+      var btn = document.getElementById('scSave'), done = 0, failed = [];
+      btn.disabled = true;
+      scMsg('جاري الحفظ 0/' + codes.length + '...', true);
+      (function next(i) {
+        if (i >= codes.length) {
+          scMsg(failed.length ? ('انحفظ ' + done + '، وما انحفظ: ' + failed.join('، ')) : ('✓ انحفظت كل الكميات (' + done + ')'), !failed.length);
+          if (navigator.vibrate) navigator.vibrate(60);
+          scRenderShelf();
+          return;
+        }
+        var code = codes[i], qty = SC.edits[code];
+        google.script.run.withSuccessHandler(function (r) {
+          var p = scFind(code);
+          if (p) p.stock = r && r.stock != null ? Math.max(0, parseInt(r.stock, 10) || 0) : qty;
+          delete SC.edits[code];
+          done++;
+          scMsg('جاري الحفظ ' + (i + 1) + '/' + codes.length + '...', true);
+          next(i + 1);
+        }).withFailureHandler(function () {
+          failed.push(code);
+          next(i + 1);
+        }).updateProductStock(code, qty);
+      })(0);
+    }
+
+    function madAddShelfCount() {
+      if (document.getElementById('scOv')) return;
+      var st = document.createElement('style');
+      st.textContent = `
+    .sc-fab{position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 178px);z-index:8000;height:56px;padding:0 16px;border-radius:28px;border:0;background:#3b82f6;color:#fff;font-size:17px;font-weight:900;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+    .sc-ov{position:fixed;inset:0;z-index:9000;background:#0b1220;color:#e5e7eb;display:none;flex-direction:column;font-family:Arial,sans-serif}
+    .sc-ov.open{display:flex}
+    .sc-head{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 10px;border-bottom:1px solid #1f2937;background:#111827}
+    .sc-head h3{flex:1;margin:0;font-size:18px}
+    .sc-btn{appearance:none;border:1px solid #334155;background:#1f2937;color:#e5e7eb;padding:10px 14px;border-radius:12px;font-weight:800;font-size:15px}
+    #scBody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px}
+    .sc-search{width:100%;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #334155;background:#111827;color:#fff;font-size:17px;margin-bottom:10px}
+    .sc-tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
+    .sc-tab{flex:0 0 auto;border:1px solid #334155;background:#111827;color:#cbd5e1;padding:9px 13px;border-radius:999px;font-weight:800;font-size:14px}
+    .sc-tab.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+    .sc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+    .sc-shelf{display:flex;flex-direction:column;align-items:center;gap:3px;padding:12px 6px;border-radius:14px;border:1px solid #334155;background:#1e293b;color:#e5e7eb}
+    .sc-shelf b{font-size:24px;color:#fff}
+    .sc-shelf span{font-size:13px;color:#93c5fd;font-weight:800}
+    .sc-shelf small{font-size:12px;color:#94a3b8}
+    .sc-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:#111827;border:1px solid #1f2937;margin-bottom:8px}
+    .sc-item.dirty{border-color:#f59e0b;background:#1c1606}
+    .sc-item img{width:56px;height:56px;object-fit:contain;border-radius:10px;background:#fff;flex:0 0 auto}
+    .sc-info{flex:1;min-width:0}
+    .sc-name{font-weight:800;font-size:15px;line-height:1.3}
+    .sc-code{font-size:13px;color:#94a3b8;margin-top:3px}
+    .sc-also{font-size:12px;color:#fbbf24;margin-top:4px}
+    .sc-qty{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+    .sc-qty button{width:40px;height:44px;border-radius:10px;border:1px solid #334155;background:#1f2937;color:#fff;font-size:22px;font-weight:900}
+    .sc-qty input{width:62px;height:44px;box-sizing:border-box;text-align:center;font-size:19px;font-weight:900;border-radius:10px;border:1px solid #475569;background:#0b1220;color:#fff}
+    .sc-qty input::-webkit-outer-spin-button,.sc-qty input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+    .sc-qty input{-moz-appearance:textfield}
+    .sc-foot{display:flex;flex-direction:column;gap:6px;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);border-top:1px solid #1f2937;background:#111827}
+    #scSave{width:100%;padding:15px;border-radius:14px;border:0;background:#22c55e;color:#052e16;font-size:18px;font-weight:900}
+    #scSave:disabled{background:#334155;color:#94a3b8}
+    #scMsg{text-align:center;font-weight:800;font-size:14px;min-height:18px}
+    .sc-empty{text-align:center;color:#94a3b8;padding:40px 10px;line-height:1.8}
+    `;
+      document.head.appendChild(st);
+      var w = document.createElement('div');
+      w.innerHTML = '<button class="sc-fab" type="button" onclick="scOpen()">📋 جرد</button>' +
+        '<div class="sc-ov" id="scOv"><div class="sc-head"><button class="sc-btn" id="scBack" type="button" onclick="if(!Object.keys(SC.edits).length||confirm(\'في كميات ما انحفظت. ترجع بدون حفظ؟\'))scRenderShelves()">→ الرفوف</button><h3 id="scTitle">📋 الجرد</h3><button class="sc-btn" type="button" onclick="scClose()">✕</button></div>' +
+        '<div id="scBody"></div><div class="sc-foot" id="scFoot" style="display:none"><div id="scMsg"></div><button id="scSave" type="button" onclick="scSaveAll()" disabled>ما في تعديلات</button></div></div>';
+      while (w.firstChild) document.body.appendChild(w.firstChild);
+    }
 </script>
 <script>
 (function () {
@@ -284,6 +499,7 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     Array.prototype.forEach.call(doc.body.attributes, function (a) { document.body.setAttribute(a.name, a.value); });
     scripts.forEach(function (code) { var s = document.createElement('script'); s.textContent = code; document.body.appendChild(s); });
     madAddScanner();
+    madAddShelfCount();
     document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
     window.dispatchEvent(new Event('load'));
   }
