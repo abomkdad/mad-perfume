@@ -370,6 +370,8 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       setTimeout(function () { var s = document.getElementById('search'); if (s && /RACK/i.test(s.value)) { s.value = ''; try { renderProducts(); } catch (x) {} } }, 120);
     });
 
+    function scLv(sh) { var m = /^([A-Z])\d+$/.exec(sh); return m && 'ABCFG'.indexOf(m[1]) >= 0 ? m[1] : 'X'; }
+    function scLvName(l) { return { A: 'المستوى الأول (تحت)', B: 'المستوى الثاني (نص)', C: 'المستوى الثالث (فوق)', F: 'طبلية عالأرض', G: 'المخزن الجانبي', X: 'رف' }[l]; }
     function scRenderShelf() {
       var map = scShelfMap(), sel = SC.sel && SC.sel.length ? SC.sel : [SC.shelf], seen = {}, total = 0, html = '';
       sel.forEach(function (shelf) {
@@ -377,19 +379,20 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
         items.sort(function (a, b) { return a.code.localeCompare(b.code, undefined, { numeric: true }); });
         items.forEach(function (p) { seen[p.code] = 1; });
         total += items.length;
-        if (sel.length > 1) html += '<div class="sc-sec">📍 ' + scEsc(shelf) + ' <span>' + items.length + ' منتج</span></div>';
+        var lv = scLv(shelf);
+        html += '<div class="sc-sec lv-' + lv + '"><b>' + scEsc(shelf) + '</b><span>' + scLvName(lv) + ' · ' + items.length + ' منتج</span></div>';
         html += items.map(function (p) {
           var others = scShelves(p).filter(function (s) { return s !== shelf && s !== 'بدون رف'; });
           var val = SC.edits[p.code] != null ? SC.edits[p.code] : p.stock;
           var c = p.code.replace(/'/g, "\\'");
-          return '<div class="sc-item' + (SC.edits[p.code] != null ? ' dirty' : '') + '" id="sci_' + scEsc(p.code) + '">' +
+          return '<div class="sc-item lvb-' + lv + (SC.edits[p.code] != null ? ' dirty' : '') + '" id="sci_' + scEsc(p.code) + '"><div class="sc-badge lv-' + lv + '">' + scEsc(shelf) + '</div>' +
             '<img loading="lazy" src="' + scEsc(p.image) + '" onerror="this.style.visibility=\'hidden\'">' +
             '<div class="sc-info"><div class="sc-name">' + scEsc(p.name) + '</div><div class="sc-code">' + scEsc(p.code) + ' · كان: ' + p.stock + '</div>' +
             (others.length ? '<div class="sc-also">⚠️ كمان على: ' + scEsc(others.join(' ، ')) + ' — اكتب الكمية الإجمالية</div>' : '') + '</div>' +
             '<div class="sc-qty"><button type="button" onclick="scStep(\'' + c + '\',1)">+</button>' +
             '<input type="number" min="0" step="1" inputmode="numeric" enterkeyhint="next" value="' + val + '" oninput="scIn(\'' + c + '\',this)" onfocus="this.select()" onkeydown="scKey(event,this)">' +
             '<button type="button" onclick="scStep(\'' + c + '\',-1)">−</button></div></div>';
-        }).join('') || (sel.length > 1 ? '<div class="sc-none">فاضي</div>' : '');
+        }).join('') || '<div class="sc-none">فاضي — ما في منتجات على ' + scEsc(shelf) + '</div>';
       });
       document.getElementById('scTitle').textContent = (sel.length > 1 ? '📍 ' + SC.shelf : '📍 الرف ' + SC.shelf) + ' — ' + total + ' منتج';
       document.getElementById('scBack').style.display = '';
@@ -489,8 +492,14 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     #scSave{width:100%;padding:15px;border-radius:14px;border:0;background:#22c55e;color:#052e16;font-size:18px;font-weight:900}
     #scSave:disabled{background:#334155;color:#94a3b8}
     #scMsg{text-align:center;font-weight:800;font-size:14px;min-height:18px}
-    .sc-sec{margin:14px 2px 8px;font-size:17px;font-weight:900;color:#93c5fd;border-bottom:1px solid #1f2937;padding-bottom:6px}
-    .sc-sec span{font-size:13px;color:#94a3b8;font-weight:700}
+    .sc-sec{display:flex;align-items:center;gap:12px;margin:16px 0 8px;padding:10px 14px;border-radius:14px;color:#fff}
+    .sc-sec b{font-size:40px;line-height:1;font-weight:900;letter-spacing:1px;direction:ltr}
+    .sc-sec span{font-size:15px;font-weight:800;opacity:.95}
+    .lv-A{background:#16a34a}.lv-B{background:#2563eb}.lv-C{background:#ea580c}.lv-F{background:#ca8a04;color:#1c1002}.lv-G{background:#9333ea}.lv-X{background:#475569}
+    .sc-item{position:relative;border-right-width:6px !important}
+    .lvb-A{border-right-color:#16a34a !important}.lvb-B{border-right-color:#2563eb !important}.lvb-C{border-right-color:#ea580c !important}.lvb-F{border-right-color:#ca8a04 !important}.lvb-G{border-right-color:#9333ea !important}
+    .sc-badge{position:absolute;top:-8px;right:10px;padding:2px 9px;border-radius:8px;font-size:14px;font-weight:900;color:#fff;direction:ltr}
+    .sc-item{margin-top:14px}
     .sc-none{color:#64748b;font-size:13px;padding:4px 4px 8px}
     .sc-scan{background:#f59e0b;color:#1c1002;border-color:#d97706}
     .sc-empty{text-align:center;color:#94a3b8;padding:40px 10px;line-height:1.8}
