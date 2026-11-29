@@ -174,19 +174,20 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
       closeScanner();
       ocrRead(c);
     }
-    // القراءة الذكية: Gemini عبر n8n (المفتاح محفوظ هناك مش بالصفحة)، وإذا ما زبط بنرجع لـ Tesseract
-    var GEMINI_HOOK = 'https://madperfume.app.n8n.cloud/webhook/mad-carton-label';
+    // القراءة الذكية: Gemini عبر سكريبت MAD Orders v2 (المفتاح محفوظ هناك مش بالصفحة)، وإذا ما زبط بنرجع لـ Tesseract
+    var GEMINI_HOOK = 'https://script.google.com/macros/s/AKfycbzzHc5y7cmhXUqsnEFIJHbNR5u1FU7gaI-r_I62sKn_Vu1co-qMqoAQszWlNQ-gaDlz1w/exec';
     function ocrSmart(canvas) {
       var k = Math.min(1, 1280 / Math.max(canvas.width, canvas.height)), c = canvas;
       if (k < 1) { c = document.createElement('canvas'); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height); }
       var b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1];
       var ctl = window.AbortController ? new AbortController() : null;
-      var t = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
-      return fetch(GEMINI_HOOK, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: b64, mime: 'image/jpeg' }), signal: ctl ? ctl.signal : undefined })
+      var t = setTimeout(function () { if (ctl) ctl.abort(); }, 30000);
+      return fetch(GEMINI_HOOK, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'carton_label', image: b64, mime: 'image/jpeg' }), signal: ctl ? ctl.signal : undefined })
         .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (j) {
           if (typeof j === 'string') j = JSON.parse(j);
           if (Array.isArray(j)) j = j[0] || {};
+          if (j.ok === false) throw new Error(j.error || 'Gemini failed');
           var code = String(j.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
           var base = ocrParse(String(j.raw || '') + '\n' + String(j.category || '') + '\n' + String(j.name_line || ''));
           var g = String(j.gender || '').toLowerCase();
