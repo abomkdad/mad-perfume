@@ -113,6 +113,9 @@
       '.mada-big.pri{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#d97706;color:#1c1002}',
       '.mada-big.pri small{color:#3b2503}',
       '.mada-big.pri.rec small{color:#fff}',
+      '.mada-big.live{background:linear-gradient(135deg,#16a34a,#15803d);border-color:#16a34a}',
+      '.mada-big.live small{color:#dcfce7}',
+      '.mada-big.live.rec{background:linear-gradient(135deg,#dc2626,#b91c1c);border-color:#ef4444;animation:madaP 1.2s infinite}',
       '.mada-big.rec{background:#7f1d1d;border-color:#ef4444;animation:madaP 1s infinite}',
       '@keyframes madaP{50%{box-shadow:0 0 0 6px rgba(239,68,68,.35)}}',
       '.mada-row{display:flex;gap:8px;margin:6px 0 10px}',
@@ -160,9 +163,10 @@
       '<div class="mada-ov" id="madaOv"><div class="mada-sheet">' +
       '<div class="mada-head"><h3>🤖 مساعد المخزن</h3><button class="mada-x" type="button" id="madaSpk" title="صوت المساعد">🔊</button><button class="mada-x" type="button" id="madaX">✕</button></div>' +
       '<p class="mada-intro">أنا هون عشان أساعدك بالمخزن. <b style="color:#fff">اطلب شو ما بدك</b> بطريقة من هدول:</p>' +
-      '<button class="mada-big pri" type="button" id="madaMic"><span class="i">🎤</span><span><b>1. احكيلي شو بدك</b><small id="madaMicSub">اكبس واحكي، مثلاً: «وين X102؟» أو «X102 أربعين حبة على A5»</small></span></button>' +
-      '<button class="mada-big" type="button" id="madaPhoto"><span class="i">📦</span><span><b>2. صوّر ملصق الكرتونة</b><small>بقلّك شو جوّا الكرتونة، كم حبة، ووين رفّها</small></span></button>' +
-      '<div class="mada-row"><input id="madaTxt" type="text" enterkeyhint="send" autocomplete="off" placeholder="3. أو اكتب طلبك هون..."><button type="button" id="madaSend">إرسال</button></div>' +
+      '<button class="mada-big live" type="button" id="madaLive"><span class="i">📞</span><span><b>محادثة مباشرة مع المساعد</b><small id="madaLiveSub">اكبس واحكي معي مباشرة، زي مكالمة</small></span></button>' +
+      '<button class="mada-big" type="button" id="madaMic"><span class="i">🎤</span><span><b>رسالة صوتية</b><small id="madaMicSub">اكبس واحكي، مثلاً: «وين X102؟» أو «X102 أربعين حبة على A5»</small></span></button>' +
+      '<button class="mada-big" type="button" id="madaPhoto"><span class="i">📦</span><span><b>صوّر ملصق الكرتونة</b><small>بقلّك شو جوّا الكرتونة، كم حبة، ووين رفّها</small></span></button>' +
+      '<div class="mada-row"><input id="madaTxt" type="text" enterkeyhint="send" autocomplete="off" placeholder="أو اكتب طلبك هون..."><button type="button" id="madaSend">إرسال</button></div>' +
       (onRf ? '<div class="mada-mini"><button type="button" id="madaRack">📍 امسح ملصق رف</button><button type="button" id="madaCount">📋 جرد رف</button></div>' : '') +
       '<div id="madaChat" class="mada-chat"></div>' +
       '<div id="madaOut"></div>' +
@@ -178,6 +182,7 @@
     $('madaFile').onchange = function () { var f = this.files && this.files[0]; if (f) readPhoto(f); };
     $('madaSend').onclick = sendText;
     $('madaMic').onclick = toggleMic;
+    $('madaLive').onclick = liveToggle;
     $('madaTxt').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendText(); } });
     if (onRf) {
       $('madaRack').onclick = function () { closeA(); try { openScanner('rack'); } catch (e) {} };
@@ -185,8 +190,8 @@
     }
   }
   var greeted = false;
-  function openA() { warm(); products().catch(function () {}); $('madaOv').classList.add('open'); if (!greeted) { greeted = true; var g = 'أهلين، أنا مساعد المخزن. احكيلي شو بدك: أدوّرلك على منتج، أعرضلك رف، أزيد كمية، أو أنقل منتج لرف ثاني.'; bubble('ai', g); say(g); } }
-  function closeA() { $('madaOv').classList.remove('open'); }
+  function openA() { warm(); products().catch(function () {}); $('madaOv').classList.add('open'); if (!greeted) { greeted = true; var g = 'أهلين، أنا مساعد المخزن. احكيلي شو بدك: أدوّرلك على منتج، أعرضلك رف، أزيد كمية، أو أنقل منتج لرف ثاني.'; bubble('ai', g); } }
+  function closeA() { $('madaOv').classList.remove('open'); if (LIVE.on) liveStop(); }
   function out(html) { $('madaOut').innerHTML = html; }
   function busy(t) { out('<div class="mada-busy">⏳ ' + esc(t) + '</div>'); }
   function err(t) { out('<div class="mada-err">⚠️ ' + esc(t) + '</div>'); }
@@ -410,6 +415,126 @@
         done('انحفظ: ' + pd.p.code + ' على ' + shelves(pd.p).join(' ')); showCard(pd.p, { note: '✓ انحفظت الرفوف' });
       }).catch(fail);
     }
+  }
+
+  // ================= محادثة صوتية مباشرة (Gemini Live) =================
+  var LIVE = { ws: null, ctxIn: null, ctxOut: null, stream: null, proc: null, playAt: 0, sources: [], on: false, aiB: null, meB: null };
+  var LIVE_MODEL = 'models/gemini-3.8-live';
+  function b64FromBuf(buf) { var s = '', b = new Uint8Array(buf); for (var i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+  function liveTools() {
+    return [{ functionDeclarations: [
+      { name: 'show_product', description: 'افتح كرت منتج على الشاشة (الكود بالضبط زي بالقائمة)', parameters: { type: 'OBJECT', properties: { code: { type: 'STRING' } }, required: ['code'] } },
+      { name: 'show_shelf', description: 'اعرض على الشاشة المنتجات اللي على رف معيّن مثل A5 أو B12', parameters: { type: 'OBJECT', properties: { shelf: { type: 'STRING' } }, required: ['shelf'] } },
+      { name: 'prepare_change', description: 'جهّز تغيير على الشاشة بدون حفظ: set_qty (الكمية تصير qty)، add_qty (زيد qty حبة)، add_shelf (زيد رف)، move (انقل من from_shelf لـ shelf). بعدها اسأل الموظف إذا يحفظ.', parameters: { type: 'OBJECT', properties: { type: { type: 'STRING', enum: ['set_qty', 'add_qty', 'add_shelf', 'move'] }, code: { type: 'STRING' }, qty: { type: 'NUMBER' }, shelf: { type: 'STRING' }, from_shelf: { type: 'STRING' } }, required: ['type', 'code'] } },
+      { name: 'confirm_save', description: 'احفظ التغيير اللي جهّزته بالشيت. استعملها بس بعد ما الموظف يوافق بوضوح.', parameters: { type: 'OBJECT', properties: {} } },
+      { name: 'cancel_change', description: 'الغي التغيير اللي جهّزته', parameters: { type: 'OBJECT', properties: {} } }
+    ] }];
+  }
+  function liveSystem(list) {
+    return 'أنت "مساعد المخزن" لشركة عطور MAD بمخزن وادي النسور. بتحكي باللهجة الفلسطينية، بجمل قصيرة وطبيعية وودودة، ولو الموظف حكى عبري رد بالعبري. ' +
+      'بتشغّل الشاشة بالأدوات: show_product لما يسأل عن منتج، show_shelf لما يسأل عن رف، prepare_change لما بده يغيّر كمية أو رف (وبعدها اسأله "أحفظ؟")، confirm_save بس لما يوافق، cancel_change لما يلغي. ' +
+      'الرف = حرف المستوى (A تحت، B نص، C فوق، F طبلية عالأرض، G المنطقة G) + رقم. الكرتونة 48 حبة لعطور MEN و WOMEN. إذا مش متأكد أي منتج قصده اسأله. إذا ما سمعت منيح قول "ما سمعتك منيح، عيد". ' +
+      'جاوب بس من القائمة، وما تخترع أرقام.\nقائمة المنتجات (كود | نوع | كمية | رفوف):\n' + catalogOf(list);
+  }
+  function liveStatus(t, on) {
+    var b = $('madaLive'); if (!b) return;
+    b.classList.toggle('rec', !!on);
+    $('madaLiveSub').textContent = t;
+  }
+  function liveStop(msgText) {
+    LIVE.on = false;
+    try { if (LIVE.ws) LIVE.ws.close(); } catch (e) {}
+    try { if (LIVE.proc) LIVE.proc.disconnect(); } catch (e) {}
+    try { if (LIVE.stream) LIVE.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    try { if (LIVE.ctxIn) LIVE.ctxIn.close(); } catch (e) {}
+    LIVE.sources.forEach(function (s) { try { s.stop(); } catch (e) {} });
+    LIVE.ws = LIVE.proc = LIVE.stream = LIVE.ctxIn = null; LIVE.sources = [];
+    liveStatus(msgText || 'اكبس واحكي معي مباشرة، زي مكالمة', false);
+  }
+  function liveToggle() {
+    if (LIVE.on) { liveStop(); return; }
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    LIVE.on = true;
+    liveStatus('⏳ عم بوصل...', true);
+    var listP = products().catch(function () { return []; });
+    var micP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    Promise.all([gem({ action: 'live_token' }), listP, micP]).then(function (r) {
+      var tok = r[0], list = r[1]; LIVE.stream = r[2];
+      if (!LIVE.on) { liveStop(); return; }
+      if (!tok || !tok.token) throw new Error((tok && tok.error) || 'ما في توكن');
+      var url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.' + (tok.api || 'v1beta') + '.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(tok.token);
+      var ws = new WebSocket(url); LIVE.ws = ws;
+      ws.onopen = function () {
+        ws.send(JSON.stringify({ setup: {
+          model: LIVE_MODEL,
+          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } } },
+          systemInstruction: { parts: [{ text: liveSystem(list) }] },
+          tools: liveTools(),
+          inputAudioTranscription: {}, outputAudioTranscription: {}
+        } }));
+      };
+      ws.onmessage = function (ev) {
+        var p = ev.data;
+        (typeof p === 'string' ? Promise.resolve(p) : (p.text ? p.text() : new Response(p).text())).then(function (txt) { liveMsg(JSON.parse(txt), list); });
+      };
+      ws.onerror = function () { liveStop('⚠️ انقطع الاتصال، اكبس كمان مرة'); };
+      ws.onclose = function (e) { if (LIVE.on) liveStop(e && e.reason ? '⚠️ ' + e.reason.slice(0, 80) : '⚠️ انقطع الاتصال، اكبس كمان مرة'); };
+    }).catch(function (e) {
+      liveStop('⚠️ ' + (/Permission|NotAllowed/i.test(String(e && (e.name || e.message))) ? 'اسمح للمايك وجرّب كمان مرة' : 'ما زبط: ' + (e && e.message || e)));
+    });
+  }
+  function liveMic() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ctx = new AC(); LIVE.ctxIn = ctx;
+    var src = ctx.createMediaStreamSource(LIVE.stream);
+    var proc = ctx.createScriptProcessor(4096, 1, 1); LIVE.proc = proc;
+    var ratio = ctx.sampleRate / 16000;
+    proc.onaudioprocess = function (e) {
+      if (!LIVE.on || !LIVE.ws || LIVE.ws.readyState !== 1) return;
+      var inp = e.inputBuffer.getChannelData(0), n = Math.floor(inp.length / ratio), out = new Int16Array(n);
+      for (var i = 0; i < n; i++) { var s = inp[Math.floor(i * ratio)]; s = Math.max(-1, Math.min(1, s)); out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF; }
+      LIVE.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromBuf(out.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+  }
+  function livePlay(b64) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!LIVE.ctxOut) LIVE.ctxOut = new AC({ sampleRate: 24000 });
+    var ctx = LIVE.ctxOut;
+    var bin = atob(b64), n = bin.length / 2, buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) { var v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v >= 0x8000) v -= 0x10000; ch[i] = v / 0x8000; }
+    var s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+    var t = Math.max(ctx.currentTime + 0.03, LIVE.playAt); s.start(t); LIVE.playAt = t + buf.duration;
+    LIVE.sources.push(s); s.onended = function () { LIVE.sources = LIVE.sources.filter(function (x) { return x !== s; }); };
+  }
+  function liveMsg(m, list) {
+    if (m.setupComplete) { liveMic(); liveStatus('🟢 احكي معي هلأ... (اكبس لتسكير المحادثة)', true); return; }
+    var sc = m.serverContent;
+    if (sc) {
+      if (sc.interrupted) { LIVE.sources.forEach(function (s) { try { s.stop(); } catch (e) {} }); LIVE.sources = []; LIVE.playAt = 0; }
+      if (sc.inputTranscription && sc.inputTranscription.text) {
+        if (!LIVE.meB) LIVE.meB = bubble('me', ''); LIVE.meB.textContent += sc.inputTranscription.text; LIVE.aiB = null;
+      }
+      if (sc.outputTranscription && sc.outputTranscription.text) {
+        if (!LIVE.aiB) LIVE.aiB = bubble('ai', ''); LIVE.aiB.textContent += sc.outputTranscription.text; LIVE.meB = null;
+      }
+      var parts = sc.modelTurn && sc.modelTurn.parts || [];
+      parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) livePlay(p.inlineData.data); });
+      if (sc.turnComplete) { LIVE.aiB = null; LIVE.meB = null; }
+    }
+    if (m.toolCall && m.toolCall.functionCalls) {
+      var resp = m.toolCall.functionCalls.map(function (fc) { return { id: fc.id, name: fc.name, response: { result: liveTool(fc.name, fc.args || {}, list) } }; });
+      try { LIVE.ws.send(JSON.stringify({ toolResponse: { functionResponses: resp } })); } catch (e) {}
+    }
+    if (m.goAway) liveStatus('⏳ الجلسة رح تخلص قريب، اكبس كمان مرة بعدها', true);
+  }
+  function liveTool(name, a, list) {
+    if (name === 'show_product') { var p = findP(list, a.code); if (!p) return 'مش لاقي منتج ' + a.code; pending = null; showCard(p, {}); return p.code + ' | ' + p.stock + ' حبة | رفوف: ' + (shelves(p).join(' ') || 'ولا رف'); }
+    if (name === 'show_shelf') { var s = String(a.shelf || '').toUpperCase().replace(/\s+/g, ''); var items = list.filter(function (x) { return shelves(x).indexOf(s) >= 0; }); showShelf(list, s, false); return items.length ? items.map(function (x) { return x.code + ' (' + x.stock + ')'; }).join('، ') : 'الرف فاضي'; }
+    if (name === 'prepare_change') { runAction({ type: a.type, code: a.code, qty: a.qty, shelf: a.shelf, from_shelf: a.from_shelf }, list); return pending ? 'جاهز على الشاشة، اسأل الموظف إذا يحفظ' : 'ما لقيت المنتج'; }
+    if (name === 'confirm_save') { if (!pending) return 'ما في إشي جاهز للحفظ'; doPending(); return 'عم بحفظ هلأ'; }
+    if (name === 'cancel_change') { pending = null; out(''); return 'انلغى'; }
+    return 'أداة مش معروفة';
   }
   // ---- جملة مكتوبة/محكية ----
   function sendText() {
