@@ -244,7 +244,7 @@
   var lastVoice = false, retried = 0;
   function askAgain(t) {
     err(t);
-    if (!lastVoice) return;
+    if (!lastVoice) { say(t); return; }
     if (retried >= 1) { say(t); return; }
     retried++;
     say(t + '. احكي كمان مرة', function () { setTimeout(toggleMic, 250); });
@@ -339,15 +339,18 @@
     var body = { action: 'assist_text' }, voice = !!extra.__voice;
     lastVoice = voice; if (!voice) retried = 0;
     for (var k in extra) if (k !== '__voice') body[k] = extra[k];
-    Promise.all([gem(body), products()]).then(function (r) {
+    products().catch(function () { return []; }).then(function (list) {
+      body.names = namesOf(list);
+      return gem(body).then(function (j) { return [j, list]; });
+    }).then(function (r) {
       var j = r[0], list = r[1];
       var code = String(j.code || '').trim();
-      if (j.op === 'shelf' && j.shelf && !code) { retried = 0; showShelf(list, String(j.shelf).toUpperCase().replace(/\s+/g, ''), voice); return; }
-      var heard = j.heard ? '🎤 سمعت: «' + j.heard + '»' : (j.note ? '💬 ' + j.note : '');
+      if (j.op === 'shelf' && j.shelf && !code) { retried = 0; showShelf(list, String(j.shelf).toUpperCase().replace(/\s+/g, ''), true); return; }
+      var heard = voice ? (j.heard ? '🎤 سمعت: «' + j.heard + '»' : (j.note ? '💬 ' + j.note : '')) : (j.note ? '💬 ' + j.note : '');
       if (!code) { askAgain((heard ? heard + ' — ' : '') + (j.heard === '' || /ما سمعت/.test(j.note || '') ? 'ما سمعتك منيح' : 'ما فهمت أي منتج بدك')); return; }
       retried = 0;
-      var ctx = { op: j.op || 'find', qty: j.qty == null ? null : parseInt(j.qty, 10), cartons: j.cartons == null ? null : parseInt(j.cartons, 10), shelf: String(j.shelf || '').toUpperCase().replace(/\s+/g, ''), from: String(j.from_shelf || '').toUpperCase().replace(/\s+/g, ''), note: heard, speak: voice };
-      var ex = byExact(list, code);
+      var ctx = { op: j.op || 'find', qty: j.qty == null ? null : parseInt(j.qty, 10), cartons: j.cartons == null ? null : parseInt(j.cartons, 10), shelf: String(j.shelf || '').toUpperCase().replace(/\s+/g, ''), from: String(j.from_shelf || '').toUpperCase().replace(/\s+/g, ''), note: heard, speak: true };
+      var ex = (j.match && byExact(list, j.match)) || byExact(list, code);
       if (ex) { showCard(ex, ctx); return; }
       var sc = candidates(list, { codes: [code], gold: /GOLD/i.test(code) });
       if (!sc.length) {
@@ -374,7 +377,7 @@
       return '<button type="button" class="mada-pick" data-i="' + i + '"><img src="' + esc(p.image) + '" onerror="this.style.visibility=\'hidden\'"><span><b>' + esc(p.code) + '</b><br><small>' + esc(p.brand) + ' · ' + p.stock + ' حبة</small></span></button>';
     }).join('');
     out(h);
-    if (ctx.speak || lastVoice) say('في أكثر من منتج بهالاسم، اختار الصح من القائمة.');
+    say('في أكثر من منتج بهالاسم، اختار الصح من القائمة.');
     Array.prototype.forEach.call($('madaOut').querySelectorAll('.mada-pick'), function (b) {
       b.onclick = function () { showCard(list[+b.getAttribute('data-i')], ctx); };
     });
