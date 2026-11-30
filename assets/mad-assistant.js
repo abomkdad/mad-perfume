@@ -99,6 +99,10 @@
     st.textContent = [
       '.mada-fab{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:8600;height:54px;padding:0 16px 0 12px;border-radius:27px;border:0;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;font:900 16px Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.45);display:flex;align-items:center;gap:6px}',
       '.mada-fab span{font-size:24px}',
+      '.mada-talk{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 154px);z-index:8600;height:58px;padding:0 18px 0 14px;border-radius:29px;border:0;background:linear-gradient(135deg,#dc2626,#db2777);color:#fff;font:900 18px Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.45);display:flex;align-items:center;gap:6px;animation:madaPulse 2s infinite}',
+      '@keyframes madaPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.6)}50%{box-shadow:0 0 0 12px rgba(220,38,38,0)}}',
+      '.mada-talk span{font-size:26px}',
+      '.mada-vf{position:fixed;inset:0;z-index:9800;background:#fff;display:none}.mada-vf.open{display:block}.mada-vf iframe{width:100%;height:100%;border:0}',
       '.mada-ov{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;font-family:Arial,sans-serif}',
       '.mada-ov.open{display:flex}',
       '.mada-sheet{width:100%;max-width:560px;max-height:92vh;overflow:auto;background:#0f172a;color:#e5e7eb;border-radius:20px 20px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 16px);direction:rtl}',
@@ -159,10 +163,12 @@
     var onRf = typeof window.scOpen === 'function';
     var w = document.createElement('div');
     w.innerHTML =
+      '<button class="mada-talk" id="madaTalk" type="button" aria-label="اضغط وتحدث"><span>🎤</span>اضغط وتحدث</button>' +
+      '<div class="mada-vf" id="madaVf"></div>' +
       '<button class="mada-fab" id="madaFab" type="button" aria-label="مساعد المخزن"><span>🤖</span>مساعد المخزن</button>' +
       '<div class="mada-ov" id="madaOv"><div class="mada-sheet">' +
       '<div class="mada-head"><h3>🤖 مساعد المخزن</h3><button class="mada-x" type="button" id="madaSpk" title="صوت المساعد">🔊</button><button class="mada-x" type="button" id="madaX">✕</button></div>' +
-      '<a href="/assistant.html" target="_blank" style="display:block;text-align:center;background:#6d28d9;color:#fff;border-radius:12px;padding:10px;margin:4px 0 8px;font-weight:800;text-decoration:none">🎧 المساعد الكامل: صوت مباشر، فواتير، إحصائيات الفروع</a>' +
+      '<a href="#" id="madaFull" style="display:block;text-align:center;background:#6d28d9;color:#fff;border-radius:12px;padding:10px;margin:4px 0 8px;font-weight:800;text-decoration:none">🎤 اضغط وتحدث — محادثة صوتية مباشرة</a>' +
       '<p class="mada-intro">أنا هون عشان أساعدك بالمخزن. <b style="color:#fff">اطلب شو ما بدك</b> بطريقة من هدول:</p>' +
       '<button class="mada-big live" type="button" id="madaLive"><span class="i">📞</span><span><b>محادثة مباشرة مع المساعد</b><small id="madaLiveSub">اكبس واحكي معي مباشرة، زي مكالمة</small></span></button>' +
       '<button class="mada-big" type="button" id="madaMic"><span class="i">🎤</span><span><b>رسالة صوتية</b><small id="madaMicSub">اكبس واحكي، مثلاً: «وين X102؟» أو «X102 أربعين حبة على A5»</small></span></button>' +
@@ -175,6 +181,9 @@
       '</div></div>';
     while (w.firstChild) document.body.appendChild(w.firstChild);
     $('madaFab').onclick = openA;
+    $('madaTalk').onclick = openVoice;
+    $('madaFull').onclick = function (e) { e.preventDefault(); closeA(); openVoice(); };
+    window.addEventListener('message', function (e) { if (e.data === 'mada-close') closeVoice(); });
     $('madaX').onclick = closeA;
     $('madaSpk').onclick = function () { setMute(!muted); if (!muted) say('أهلين، أنا مساعد المخزن'); };
     setMute(muted);
@@ -190,6 +199,12 @@
       $('madaCount').onclick = function () { closeA(); try { scOpen(); } catch (e) {} };
     }
   }
+  function openVoice() {
+    var v = $('madaVf');
+    if (!v.firstChild) v.innerHTML = '<iframe src="/assistant.html?embed=1" allow="microphone; autoplay"></iframe>';
+    v.classList.add('open');
+  }
+  function closeVoice() { $('madaVf').classList.remove('open'); }
   var greeted = false;
   function openA() { warm(); products().catch(function () {}); $('madaOv').classList.add('open'); if (!greeted) { greeted = true; var g = 'أهلين، أنا مساعد المخزن. احكيلي شو بدك: أدوّرلك على منتج، أعرضلك رف، أزيد كمية، أو أنقل منتج لرف ثاني.'; bubble('ai', g); } }
   function closeA() { $('madaOv').classList.remove('open'); if (LIVE.on) liveStop(); }
