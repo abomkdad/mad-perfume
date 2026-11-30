@@ -162,6 +162,7 @@
       '<button class="mada-fab" id="madaFab" type="button" aria-label="مساعد المخزن"><span>🤖</span>مساعد المخزن</button>' +
       '<div class="mada-ov" id="madaOv"><div class="mada-sheet">' +
       '<div class="mada-head"><h3>🤖 مساعد المخزن</h3><button class="mada-x" type="button" id="madaSpk" title="صوت المساعد">🔊</button><button class="mada-x" type="button" id="madaX">✕</button></div>' +
+      '<a href="/assistant.html" target="_blank" style="display:block;text-align:center;background:#6d28d9;color:#fff;border-radius:12px;padding:10px;margin:4px 0 8px;font-weight:800;text-decoration:none">🎧 المساعد الكامل: صوت مباشر، فواتير، إحصائيات الفروع</a>' +
       '<p class="mada-intro">أنا هون عشان أساعدك بالمخزن. <b style="color:#fff">اطلب شو ما بدك</b> بطريقة من هدول:</p>' +
       '<button class="mada-big live" type="button" id="madaLive"><span class="i">📞</span><span><b>محادثة مباشرة مع المساعد</b><small id="madaLiveSub">اكبس واحكي معي مباشرة، زي مكالمة</small></span></button>' +
       '<button class="mada-big" type="button" id="madaMic"><span class="i">🎤</span><span><b>رسالة صوتية</b><small id="madaMicSub">اكبس واحكي، مثلاً: «وين X102؟» أو «X102 أربعين حبة على A5»</small></span></button>' +

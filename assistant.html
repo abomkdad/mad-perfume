@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#6d28d9">
+<title>🤖 مساعد المخزن | MAD</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font:15px system-ui,-apple-system,Arial,sans-serif;background:#f6f5fb;color:#1f1235}
+.app{display:flex;flex-direction:column;height:100dvh;height:100vh;max-width:620px;margin:auto;background:#f6f5fb}
+header{background:#6d28d9;color:#fff;padding:12px 14px calc(12px);display:flex;align-items:center;gap:8px;padding-top:calc(12px + env(safe-area-inset-top,0px))}
+header h1{font-size:18px;margin:0;flex:1}
+header button{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:10px;padding:7px 10px;font-size:15px}
+#log{flex:1;overflow:auto;padding:12px}
+.m{margin:7px 0;padding:9px 12px;border-radius:14px;max-width:88%;white-space:pre-wrap;line-height:1.55;word-break:break-word}
+.u{background:#e9e3ff;margin-left:auto}
+.a{background:#fff;border:1px solid #e5e1f5;margin-right:auto}
+.e{background:#fde8e8;color:#9b1c1c}
+.card{background:#fff7e6;border:1px solid #f3c56b;border-radius:14px;padding:10px 12px;margin:7px 0}
+.card b{display:block;margin-bottom:8px}
+.card button,.act{border:0;border-radius:10px;padding:9px 14px;margin:2px;font-weight:800;font-size:15px}
+.ok{background:#16a34a;color:#fff}.no{background:#e5e7eb}.act{background:#6d28d9;color:#fff}
+#chips{display:flex;gap:6px;overflow-x:auto;padding:6px 10px}
+#chips button{flex:none;background:#f1edff;border:1px solid #ddd3ff;color:#4c1d95;border-radius:16px;padding:6px 12px;font-size:13px}
+#busy{display:none;padding:2px 14px;color:#6d28d9;font-size:13px}
+#bar{display:flex;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #eee;align-items:center}
+#in{flex:1;border:1px solid #ddd;border-radius:12px;padding:11px;font-size:16px;min-width:0}
+#bar button{border:0;border-radius:12px;padding:11px 12px;font-size:17px}
+#send{background:#6d28d9;color:#fff}#mic{background:#eee}#mic.rec{background:#dc2626;color:#fff}
+#live{background:#eee;font-size:14px!important;white-space:nowrap}#live.on{background:#16a34a;color:#fff}
+#gate{display:none;padding:30px 20px;text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>🤖 مساعد المخزن</h1><button id="spk" type="button" title="صوت المساعد">🔊</button><button id="clr" type="button" title="محادثة جديدة">🗑️</button></header>
+  <div id="log"></div>
+  <div id="chips">
+    <button type="button">وين X102 وكم في منه؟</button>
+    <button type="button">شو في على رف B12؟</button>
+    <button type="button">قديش اشترى كل فرع هالشهر؟</button>
+    <button type="button">شو طلبات الوكلاء المفتوحة؟</button>
+    <button type="button">مين عليه ديون؟</button>
+    <button type="button">منتجات كميتها أقل من 10</button>
+  </div>
+  <div id="busy">⏳ المساعد بفكّر...</div>
+  <div id="bar">
+    <button id="live" type="button">🎧 مباشر</button>
+    <button id="mic" type="button">🎤</button>
+    <input id="in" placeholder="اسأل أو اطلب…" enterkeyhint="send">
+    <button id="send" type="button">➤</button>
+  </div>
+</div>
+<script>
+(function(){
+  var API='https://script.google.com/macros/s/AKfycbyctz_KmDwfvjk3aGM5gwRbCX-msE8K8TCHHgfMRhlyoW0yQyCn0qVzvN87Bbg8WZ3BcA/exec';
+  var $=function(i){return document.getElementById(i);};
+  var token='',hist=[],busy=false,muted=false,live=false,rec=null,chunks=[],stream=null,vadTimer=null,audioCtx=null;
+  try{
+    muted=localStorage.getItem('waMute')==='1';
+    hist=JSON.parse(localStorage.getItem('waHistG')||'[]');
+  }catch(e){}
+  function saveHist(){try{localStorage.setItem('waHistG',JSON.stringify(hist.slice(-20)));}catch(e){}}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function add(cls,html){var d=document.createElement('div');d.className='m '+cls;d.innerHTML=html;$('log').appendChild(d);$('log').scrollTop=1e9;return d;}
+  function addEl(el){$('log').appendChild(el);$('log').scrollTop=1e9;}
+  function setBusy(b){busy=b;$('busy').style.display=b?'block':'none';$('send').disabled=b;}
+  function api(body){
+    return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
+      .then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error||'خطأ');return j.result;});
+  }
+  function speakable(t){return String(t||'').replace(/[🤖📦🎤💬⚠️✓📍🔴⏳➕💾✏️🖨️👋]/g,'').replace(/\b([A-Z])(\d{1,3})\b/g,'$1 $2').trim();}
+  function say(t,then){
+    if(muted||!window.speechSynthesis||!t){if(then)then();return;}
+    try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(speakable(t));
+      u.lang=/[֐-׿]/.test(t)?'he-IL':'ar-SA';u.rate=1.05;
+      var v=speechSynthesis.getVoices().filter(function(x){return x.lang&&x.lang.slice(0,2)===u.lang.slice(0,2);});if(v.length)u.voice=v[0];
+      u.onend=function(){if(then)then();};u.onerror=function(){if(then)then();};speechSynthesis.speak(u);}catch(e){if(then)then();}
+  }
+  function setMute(m){muted=m;try{localStorage.setItem('waMute',m?'1':'0');}catch(e){}if(m&&window.speechSynthesis)speechSynthesis.cancel();$('spk').textContent=m?'🔇':'🔊';}
+  function render(){$('log').innerHTML='';
+    if(!hist.length)add('a','أهلين 👋 أنا مساعد المخزن. احكيلي بالصوت أو اكتب: بدوّرلك على منتج ورفوفه، بصلّح كميات، بنقل رفوف، بطلّعلك فواتير قديمة وبطبعها، وبعملك إحصائيات للفروع.\nاكبس «🎧 مباشر» عشان نحكي بدون ما تكبس كل مرة.');
+    hist.forEach(function(m){add(m.role==='user'?'u':'a',esc(m.text));});
+  }
+  function pendingCard(p){
+    var d=document.createElement('div');d.className='card';d.innerHTML='<b>✏️ '+esc(p.label)+'</b>';
+    var ok=document.createElement('button');ok.className='ok';ok.textContent='💾 احفظ';
+    var no=document.createElement('button');no.className='no';no.textContent='إلغاء';
+    ok.onclick=function(){ok.disabled=no.disabled=true;ok.textContent='⏳';
+      api({action:'assistant_apply',pending:p}).then(function(r){d.innerHTML='<b>'+esc(r.message)+'</b>';hist.push({role:'model',text:r.message});saveHist();say('انحفظ',function(){if(live)startRec(true);});})
+      .catch(function(e){d.innerHTML='<b>⚠️ '+esc(e.message)+'</b>';});};
+    no.onclick=function(){d.innerHTML='<b>❌ انلغى: '+esc(p.label)+'</b>';hist.push({role:'model',text:'انلغى التعديل: '+p.label});saveHist();if(live)startRec(true);};
+    d.appendChild(ok);d.appendChild(no);addEl(d);
+  }
+  function money(n){return (Math.round((Number(n)||0)*100)/100).toFixed(2);}
+  function printOrder(o){
+    var rows=(o.items||[]).map(function(i){return '<tr><td>'+esc(i.code)+'</td><td>'+esc(i.name)+'</td><td>'+i.quantity+'</td><td>'+money(i.price)+'</td><td>'+money(i.total)+'</td></tr>';}).join('');
+    var w=window.open('','_blank');if(!w){alert('اسمح بالنوافذ المنبثقة عشان تطبع');return;}
+    w.document.write('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>فاتورة '+esc(o.orderId)+'</title><style>body{font-family:Arial;padding:20px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:6px;text-align:center}h2{margin:0 0 6px}</style></head><body>'+
+      '<h2>MAD Parfumeur — فاتورة</h2><div>رقم الطلب: '+esc(o.orderId)+'</div><div>الفرع: '+esc(o.branch)+'</div><div>التاريخ: '+esc(o.dateText)+'</div><br>'+
+      '<table><tr><th>الكود</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>المجموع</th></tr>'+rows+'</table><br>'+
+      '<div>المجموع قبل الضريبة: '+money(o.subtotal)+' ₪</div><div>الضريبة: '+money(o.tax)+' ₪</div><div><b>الإجمالي: '+money(o.total)+' ₪</b></div>'+
+      '<div>طريقة الدفع: '+esc(o.paymentMethod)+' | الحالة: '+esc(o.paymentStatus)+'</div><script>onload=function(){print()}<\/script></body></html>');
+    w.document.close();
+  }
+  function uiAction(u){
+    if(u.type==='print_order'){
+      var b=document.createElement('button');b.className='act';b.textContent='🖨️ اطبع فاتورة '+u.order_id;
+      b.onclick=function(){b.disabled=true;b.textContent='⏳';api({action:'assistant_order',order_id:u.order_id}).then(function(o){b.disabled=false;b.textContent='🖨️ اطبع فاتورة '+u.order_id;printOrder(o);}).catch(function(e){b.textContent='⚠️ '+e.message;});};
+      var w=document.createElement('div');w.appendChild(b);addEl(w);
+    }
+  }
+  function ask(text,audio,mime){
+    if(busy)return;
+    if(text){hist.push({role:'user',text:text});saveHist();add('u',esc(text));}else add('u','🎤 رسالة صوتية');
+    setBusy(true);
+    api({action:'assistant_chat',messages:hist.slice(-14),audio:audio||'',mime:mime||''}).then(function(r){
+      setBusy(false);
+      var reply=(r&&r.reply)||'تمام.';
+      hist.push({role:'model',text:reply});saveHist();add('a',esc(reply));
+      (r.pending||[]).forEach(pendingCard);(r.ui||[]).forEach(uiAction);
+      say(reply,function(){if(live&&!(r.pending||[]).length)startRec(true);});
+    }).catch(function(e){setBusy(false);add('e','⚠️ '+esc(e.message));if(live)setLive(false);});
+  }
+  function startRec(auto){
+    if(rec||busy)return;
+    if(!navigator.mediaDevices||!window.MediaRecorder){add('e','⚠️ المتصفح ما بيدعم التسجيل');setLive(false);return;}
+    navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
+      stream=s;chunks=[];
+      var mime=MediaRecorder.isTypeSupported('audio/webm')?'audio/webm':(MediaRecorder.isTypeSupported('audio/mp4')?'audio/mp4':'');
+      rec=mime?new MediaRecorder(s,{mimeType:mime}):new MediaRecorder(s);
+      rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data);};
+      rec.onstop=function(){
+        var type=(rec&&rec.mimeType)||'audio/webm';rec=null;$('mic').classList.remove('rec');
+        stream.getTracks().forEach(function(t){t.stop();});clearInterval(vadTimer);
+        var blob=new Blob(chunks,{type:type});if(blob.size<2500){if(live)setTimeout(function(){startRec(true);},300);return;}
+        var fr=new FileReader();fr.onload=function(){ask('',String(fr.result).split(',')[1],type);};fr.readAsDataURL(blob);
+      };
+      rec.start();$('mic').classList.add('rec');
+      if(auto||live)vad(s);
+    }).catch(function(){add('e','⚠️ اسمح للمايك من إعدادات المتصفح (رمز القفل جنب الرابط)');setLive(false);});
+  }
+  function stopRec(){if(rec&&rec.state!=='inactive')rec.stop();}
+  function vad(s){
+    try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();
+      var src=audioCtx.createMediaStreamSource(s),an=audioCtx.createAnalyser();an.fftSize=512;src.connect(an);
+      var buf=new Uint8Array(an.fftSize),spoke=false,quiet=0,t0=Date.now();
+      vadTimer=setInterval(function(){an.getByteTimeDomainData(buf);var m=0;for(var i=0;i<buf.length;i++){var v=Math.abs(buf[i]-128);if(v>m)m=v;}
+        if(m>14){spoke=true;quiet=0;}else quiet+=100;
+        if((spoke&&quiet>1300)||Date.now()-t0>30000||(!spoke&&Date.now()-t0>12000))stopRec();},100);
+    }catch(e){}
+  }
+  function setLive(on){live=on;$('live').classList.toggle('on',on);$('live').textContent=on?'🎧 شغّال':'🎧 مباشر';
+    if(on){say('أنا سامعك',function(){startRec(true);});}else{stopRec();if(window.speechSynthesis)speechSynthesis.cancel();}}
+  $('clr').onclick=function(){hist=[];saveHist();render();};
+  $('spk').onclick=function(){setMute(!muted);};
+  $('send').onclick=function(){var t=$('in').value.trim();if(!t)return;$('in').value='';ask(t);};
+  $('in').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('send').onclick();}});
+  $('mic').onclick=function(){if(rec)stopRec();else startRec(false);};
+  $('live').onclick=function(){setLive(!live);};
+  Array.prototype.forEach.call($('chips').querySelectorAll('button'),function(b){b.onclick=function(){ask(b.textContent);};});
+  setMute(muted);render();
+  if(/[?&]live=1/.test(location.search))setTimeout(function(){setLive(true);},400);
+})();
+</script>
+</body>
+</html>
