@@ -99,6 +99,19 @@
     st.textContent = [
       '.mada-fab{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 92px);z-index:8600;height:54px;padding:0 16px 0 12px;border-radius:27px;border:0;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;font:900 16px Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.45);display:flex;align-items:center;gap:6px}',
       '.mada-fab span{font-size:24px}',
+      '.mada-fab,.mada-talk{display:none!important}',
+      '.mada-orb{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);z-index:8700;width:62px;height:62px;border-radius:50%;border:0;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;font-size:28px;box-shadow:0 6px 18px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;--lv:0;transition:background .25s}',
+      '.mada-orb.on{animation:none}',
+      '.mada-orb::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;box-shadow:0 0 0 calc(4px + var(--lv) * 22px) rgba(124,58,237,.35);transition:box-shadow .08s linear}',
+      '.mada-orb.s-listen{background:linear-gradient(135deg,#dc2626,#db2777)}.mada-orb.s-listen::before{box-shadow:0 0 0 calc(5px + var(--lv) * 24px) rgba(239,68,68,.38);animation:madaBlink 1.2s infinite}',
+      '@keyframes madaBlink{50%{opacity:.35}}',
+      '.mada-orb.s-speak{background:linear-gradient(135deg,#16a34a,#0d9488)}.mada-orb.s-speak::before{box-shadow:0 0 0 calc(4px + var(--lv) * 24px) rgba(34,197,94,.38)}',
+      '.mada-orb.s-think,.mada-orb.s-conn{background:linear-gradient(135deg,#7c3aed,#9333ea)}.mada-orb.s-think::before,.mada-orb.s-conn::before{animation:madaPulse 1s infinite}',
+      '.mada-cap{position:fixed;right:88px;bottom:calc(env(safe-area-inset-bottom,0px) + 100px);z-index:8700;max-width:min(70vw,420px);background:rgba(17,24,39,.94);color:#fff;border-radius:14px;padding:8px 12px;font:700 15px/1.45 Arial,sans-serif;direction:rtl;opacity:0;transform:translateY(6px);transition:all .2s;pointer-events:none;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}',
+      '.mada-cap.show{opacity:1;transform:none}.mada-cap.me{background:rgba(109,40,217,.95)}.mada-cap.err{background:rgba(153,27,27,.95)}',
+      '.mada-pill{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 168px);z-index:8700;display:none;align-items:center;gap:6px;background:#fff7e6;color:#1f1235;border:2px solid #f3c56b;border-radius:16px;padding:6px 8px;font:800 14px Arial,sans-serif;direction:rtl;box-shadow:0 6px 18px rgba(0,0,0,.35)}',
+      '.mada-pill.show{display:flex}.mada-pill button{border:0;border-radius:10px;padding:8px 10px;font:900 14px Arial,sans-serif}',
+      '.mada-flash{outline:4px solid #f59e0b!important;outline-offset:2px;border-radius:12px;transition:outline .3s}',
       '.mada-talk{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 154px);z-index:8600;height:58px;padding:0 18px 0 14px;border-radius:29px;border:0;background:linear-gradient(135deg,#dc2626,#db2777);color:#fff;font:900 18px Arial,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.45);display:flex;align-items:center;gap:6px;animation:madaPulse 2s infinite}',
       '@keyframes madaPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.6)}50%{box-shadow:0 0 0 12px rgba(220,38,38,0)}}',
       '.mada-talk span{font-size:26px}',
@@ -164,6 +177,9 @@
     var w = document.createElement('div');
     w.innerHTML =
       '<button class="mada-talk" id="madaTalk" type="button" aria-label="اضغط وتحدث"><span>🎤</span>اضغط وتحدث</button>' +
+      '<button class="mada-orb" id="madaOrb" type="button" aria-label="مساعد المخزن الصوتي">🎙️</button>' +
+      '<div class="mada-cap" id="madaCap"></div>' +
+      '<div class="mada-pill" id="madaPill"><span id="madaPillT"></span><button type="button" id="madaPillOk" style="background:#16a34a;color:#fff">💾 احفظ</button><button type="button" id="madaPillNo" style="background:#e5e7eb">✖</button></div>' +
       '<div class="mada-vf" id="madaVf"></div>' +
       '<button class="mada-fab" id="madaFab" type="button" aria-label="مساعد المخزن"><span>🤖</span>مساعد المخزن</button>' +
       '<div class="mada-ov" id="madaOv"><div class="mada-sheet">' +
@@ -182,6 +198,12 @@
     while (w.firstChild) document.body.appendChild(w.firstChild);
     $('madaFab').onclick = openA;
     $('madaTalk').onclick = openVoice;
+    var orb = $('madaOrb'), pressT = null, longP = false;
+    orb.addEventListener('pointerdown', function () { longP = false; pressT = setTimeout(function () { longP = true; if (LIVE.on) liveStop(); openA(); }, 650); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { orb.addEventListener(ev, function () { clearTimeout(pressT); }); });
+    orb.onclick = function () { if (longP) { longP = false; return; } liveToggle(); };
+    $('madaPillOk').onclick = function () { if (!pending) { pill(false); return; } var code = pending.p.code; pill(false); doPending(); setTimeout(function () { pageSearch(code); }, 1500); caption('💾 عم بحفظ…'); };
+    $('madaPillNo').onclick = function () { pending = null; pill(false); caption('انلغى'); };
     $('madaFull').onclick = function (e) { e.preventDefault(); closeA(); openVoice(); };
     window.addEventListener('message', function (e) { if (e.data === 'mada-close') closeVoice(); });
     $('madaX').onclick = closeA;
@@ -433,123 +455,188 @@
     }
   }
 
-  // ================= محادثة صوتية مباشرة (Gemini Live) =================
-  var LIVE = { ws: null, ctxIn: null, ctxOut: null, stream: null, proc: null, playAt: 0, sources: [], on: false, aiB: null, meB: null };
-  var LIVE_MODEL = 'models/gemini-3.8-live';
+  // ================= محادثة صوتية مباشرة (Gemini Live) — زر عائم بيشتغل عالصفحة =================
+  var LIVE = { ws: null, ctx: null, stream: null, proc: null, src: null, an: null, playAt: 0, sources: [], on: false, ready: false, state: 'idle', level: 0, cap: '', capT: null, toolsBusy: 0, last: 0, idleT: null };
+  var LIVE_API = API;
   function b64FromBuf(buf) { var s = '', b = new Uint8Array(buf); for (var i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+  var SERVER_TOOLS = {
+    find_orders: ['طلبات الفروع (فواتير) حسب الفرع/التاريخ/رقم الطلب', { order_id: 'STRING', branch: 'STRING', start: 'STRING', end: 'STRING' }],
+    order_details: ['تفاصيل فاتورة: الأصناف والمبالغ والدفع', { order_id: 'STRING' }],
+    sales_stats: ['إحصائيات مبيعات المخزن للفروع بفترة (start/end yyyy-MM-dd، branch اختياري)', { branch: 'STRING', start: 'STRING', end: 'STRING', top: 'INTEGER' }],
+    product_sales: ['قديش انباع من منتج ولأي فروع', { code: 'STRING', branch: 'STRING', start: 'STRING', end: 'STRING' }],
+    debts: ['ديون الفروع (مبالغ غير مدفوعة)', { branch: 'STRING', start: 'STRING', end: 'STRING' }],
+    dealer_orders: ['طلبات الوكلاء من التطبيق', { status: 'STRING' }],
+    low_stock: ['منتجات كميتها قليلة', { max_stock: 'NUMBER' }]
+  };
   function liveTools() {
-    return [{ functionDeclarations: [
-      { name: 'show_product', description: 'افتح كرت منتج على الشاشة (الكود بالضبط زي بالقائمة)', parameters: { type: 'OBJECT', properties: { code: { type: 'STRING' } }, required: ['code'] } },
-      { name: 'show_shelf', description: 'اعرض على الشاشة المنتجات اللي على رف معيّن مثل A5 أو B12', parameters: { type: 'OBJECT', properties: { shelf: { type: 'STRING' } }, required: ['shelf'] } },
-      { name: 'prepare_change', description: 'جهّز تغيير على الشاشة بدون حفظ: set_qty (الكمية تصير qty)، add_qty (زيد qty حبة)، add_shelf (زيد رف)، move (انقل من from_shelf لـ shelf). بعدها اسأل الموظف إذا يحفظ.', parameters: { type: 'OBJECT', properties: { type: { type: 'STRING', enum: ['set_qty', 'add_qty', 'add_shelf', 'move'] }, code: { type: 'STRING' }, qty: { type: 'NUMBER' }, shelf: { type: 'STRING' }, from_shelf: { type: 'STRING' } }, required: ['type', 'code'] } },
-      { name: 'confirm_save', description: 'احفظ التغيير اللي جهّزته بالشيت. استعملها بس بعد ما الموظف يوافق بوضوح.', parameters: { type: 'OBJECT', properties: {} } },
-      { name: 'cancel_change', description: 'الغي التغيير اللي جهّزته', parameters: { type: 'OBJECT', properties: {} } }
-    ] }];
+    var obj = function (props, req) { var p = {}; Object.keys(props).forEach(function (k) { p[k] = { type: props[k] }; }); return { type: 'OBJECT', properties: p, required: req || [] }; };
+    var d = [
+      { name: 'show_product', description: 'افتح المنتج عالصفحة قدام الموظف (الكود بالضبط زي بالقائمة)', parameters: obj({ code: 'STRING' }, ['code']) },
+      { name: 'show_shelf', description: 'اعرض عالصفحة المنتجات اللي على رف معيّن مثل A5 أو B12', parameters: obj({ shelf: 'STRING' }, ['shelf']) },
+      { name: 'search_page', description: 'دوّر بالصفحة على أي نص (اسم، تصنيف، باركود)', parameters: obj({ text: 'STRING' }, ['text']) },
+      { name: 'clear_search', description: 'رجّع الصفحة تعرض كل المنتجات', parameters: obj({}) },
+      { name: 'prepare_change', description: 'جهّز تغيير بدون حفظ: type = set_qty (الكمية تصير qty) | add_qty (زيد/نقّص qty حبة) | add_shelf (زيد رف shelf) | move (انقل من from_shelf لـ shelf). بعدها احكي شو جهّزت واسأل «أحفظ؟»', parameters: obj({ type: 'STRING', code: 'STRING', qty: 'INTEGER', shelf: 'STRING', from_shelf: 'STRING' }, ['type', 'code']) },
+      { name: 'confirm_save', description: 'احفظ التغيير الجاهز بالشيت. بس بعد ما الموظف يوافق بوضوح (آه، احفظ، כן، yes).', parameters: obj({}) },
+      { name: 'cancel_change', description: 'الغي التغيير الجاهز', parameters: obj({}) }
+    ];
+    Object.keys(SERVER_TOOLS).forEach(function (k) { d.push({ name: k, description: SERVER_TOOLS[k][0], parameters: obj(SERVER_TOOLS[k][1]) }); });
+    return [{ functionDeclarations: d }];
   }
   function liveSystem(list) {
-    return 'أنت "مساعد المخزن" لشركة عطور MAD بمخزن وادي النسور. بتحكي باللهجة الفلسطينية، بجمل قصيرة وطبيعية وودودة، ولو الموظف حكى عبري رد بالعبري. ' +
-      'بتشغّل الشاشة بالأدوات: show_product لما يسأل عن منتج، show_shelf لما يسأل عن رف، prepare_change لما بده يغيّر كمية أو رف (وبعدها اسأله "أحفظ؟")، confirm_save بس لما يوافق، cancel_change لما يلغي. ' +
-      'الرف = حرف المستوى (A تحت، B نص، C فوق، F طبلية عالأرض، G المنطقة G) + رقم. الكرتونة 48 حبة لعطور MEN و WOMEN. إذا مش متأكد أي منتج قصده اسأله. إذا ما سمعت منيح قول "ما سمعتك منيح، عيد". ' +
-      'جاوب بس من القائمة، وما تخترع أرقام.\nقائمة المنتجات (كود | نوع | كمية | رفوف):\n' + catalogOf(list);
+    var today = new Date(); var iso = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
+    return 'أنت «مساعد المخزن» لشركة عطور MAD بمخزن وادي النسور. اليوم ' + iso + '. الموظف شايف صفحة المخزن وإنت بتشغّلها له بالأدوات وهو بيتفرج.\n' +
+      'اللغات: الموظفين بحكوا عربي فلسطيني (المثلث/أم الفحم)، عبري، وإنجليزي، وبيخلطوهم. رد بنفس لغته، وإذا خلط رد عربي. جمل قصيرة كثير (جملة أو ثنتين)، طبيعي وودود.\n' +
+      'الكلام ممكن فيه وقفات، استنى لحد ما يخلص. إذا مش متأكد شو قصده احكي شو فهمت واسأل «هيك قصدك؟».\n' +
+      'لفظ الأكواد: اسم الحرف بالعربي + الرقم. إكس=X، دبليو=W، بي=B أو P، إيه/إي=A أو E، سي=C، دي=D، إف=F، جي=G أو J، إتش=H، كي=K، إل=L، إم=M، إن=N، أو=O، آر=R، إس=S، تي=T، ڤي=V، واي=Y. «مية وخمسين»=150. ' +
+      'طابق اللي سمعته مع القائمة تحت: إذا الحرف مش واضح شوف أي كود موجود بنفس الرقم؛ واحد بس خذه، أكثر من واحد اسأل. العطور اللي إلها أسماء طابقها مع أقرب اسم.\n' +
+      'الأدوات: لما يسأل عن منتج افتحه بـ show_product وجاوب من القائمة؛ رف → show_shelf. تعديل كمية/رف → prepare_change، احكي شو جهّزت واسأل «أحفظ؟»، وبس لما يوافق confirm_save. ما تحكي انحفظ قبل confirm_save.\n' +
+      'الرف = حرف المستوى (A تحت، B نص، C فوق، F طبلية عالأرض، G المنطقة G) + رقم. الكرتونة 48 حبة لعطور MEN و WOMEN.\n' +
+      'للفواتير والإحصائيات والديون وطلبات الوكلاء استعمل أدواتها (التواريخ yyyy-MM-dd، «هالشهر» = من أول الشهر لليوم). جاوب بس من القائمة أو الأدوات وما تخترع أرقام. الأكواد اكتبها زي ما هي (X102).\n' +
+      'قائمة المنتجات (كود | نوع | كمية | رفوف):\n' + catalogOf(list);
   }
-  function liveStatus(t, on) {
-    var b = $('madaLive'); if (!b) return;
-    b.classList.toggle('rec', !!on);
-    $('madaLiveSub').textContent = t;
+  function orbState(s) {
+    LIVE.state = s; var o = $('madaOrb'); if (!o) return;
+    o.className = 'mada-orb' + (LIVE.on ? ' on s-' + s : '');
+    o.innerHTML = s === 'speak' ? '🔊' : (s === 'think' ? '🔎' : (s === 'conn' ? '⏳' : '🎙️'));
+    o.title = LIVE.on ? 'اكبس لتوقف المحادثة' : 'اكبس واحكي مع المساعد';
+  }
+  function caption(t, who) {
+    var c = $('madaCap'); if (!c) return;
+    if (!t) { c.classList.remove('show'); return; }
+    c.textContent = t; c.className = 'mada-cap show ' + (who || 'ai');
+    clearTimeout(LIVE.capT); LIVE.capT = setTimeout(function () { c.classList.remove('show'); }, 7000);
+  }
+  function pill(show) {
+    var p = $('madaPill'); if (!p) return;
+    if (!show || !pending) { p.classList.remove('show'); return; }
+    var pd = pending, t = pd.p.code + ': ' + (pd.type === 'set_qty' ? 'الكمية ← ' + pd.qty : pd.type === 'add_qty' ? (pd.qty >= 0 ? '+' : '') + pd.qty + ' حبة' : pd.type === 'move' ? 'نقل ' + (pd.from || '') + ' ← ' + pd.shelf : 'رف جديد ' + pd.shelf);
+    $('madaPillT').textContent = '✏️ ' + t; p.classList.add('show');
+  }
+  function pageSearch(q) {
+    var s = document.getElementById('search');
+    if (s && typeof window.renderProducts === 'function') {
+      s.value = q; try { window.renderProducts(); } catch (e) {}
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+      setTimeout(function () {
+        var hit = null; [].some.call(document.querySelectorAll('body *'), function (el) { if (el.children.length === 0 && norm(el.textContent) === norm(q)) { hit = el; return true; } return false; });
+        var cardEl = hit && (hit.closest('[class*=card],[class*=product],li,tr') || hit.parentElement);
+        if (cardEl) { cardEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); cardEl.classList.add('mada-flash'); setTimeout(function () { cardEl.classList.remove('mada-flash'); }, 3000); }
+      }, 120);
+      return true;
+    }
+    return false;
   }
   function liveStop(msgText) {
-    LIVE.on = false;
+    LIVE.on = false; LIVE.ready = false; LIVE.toolsBusy = 0; clearInterval(LIVE.idleT);
     try { if (LIVE.ws) LIVE.ws.close(); } catch (e) {}
-    try { if (LIVE.proc) LIVE.proc.disconnect(); } catch (e) {}
+    try { if (LIVE.proc) LIVE.proc.disconnect(); if (LIVE.src) LIVE.src.disconnect(); } catch (e) {}
     try { if (LIVE.stream) LIVE.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-    try { if (LIVE.ctxIn) LIVE.ctxIn.close(); } catch (e) {}
     LIVE.sources.forEach(function (s) { try { s.stop(); } catch (e) {} });
-    LIVE.ws = LIVE.proc = LIVE.stream = LIVE.ctxIn = null; LIVE.sources = [];
-    liveStatus(msgText || 'اكبس واحكي معي مباشرة، زي مكالمة', false);
+    LIVE.ws = LIVE.proc = LIVE.src = LIVE.stream = null; LIVE.sources = []; LIVE.playAt = 0; LIVE.level = 0;
+    orbState('idle'); if (msgText) caption(msgText, 'err');
   }
   function liveToggle() {
     if (LIVE.on) { liveStop(); return; }
     if (window.speechSynthesis) speechSynthesis.cancel();
-    LIVE.on = true;
-    liveStatus('⏳ عم بوصل...', true);
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!LIVE.ctx) { LIVE.ctx = new AC(); LIVE.an = LIVE.ctx.createAnalyser(); LIVE.an.fftSize = 256; LIVE.an.connect(LIVE.ctx.destination); }
+    if (LIVE.ctx.state === 'suspended') LIVE.ctx.resume();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {}
+    LIVE.on = true; orbState('conn'); caption('⏳ عم بوصل…');
     var listP = products().catch(function () { return []; });
     var micP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    Promise.all([gem({ action: 'live_token' }), listP, micP]).then(function (r) {
-      var tok = r[0], list = r[1]; LIVE.stream = r[2];
+    Promise.all([postJson(LIVE_API, { action: 'assistant_live' }, 30000), listP, micP]).then(function (r) {
+      var cfg = r[0] && r[0].result, list = r[1]; LIVE.stream = r[2];
       if (!LIVE.on) { liveStop(); return; }
-      if (!tok || !tok.token) throw new Error((tok && tok.error) || 'ما في توكن');
-      var url = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.' + (tok.api || 'v1beta') + '.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(tok.token);
-      var ws = new WebSocket(url); LIVE.ws = ws;
+      if (!cfg || !cfg.token) throw new Error((r[0] && r[0].error) || 'ما في توكن');
+      var ws = new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=' + encodeURIComponent(cfg.token)); LIVE.ws = ws;
       ws.onopen = function () {
         ws.send(JSON.stringify({ setup: {
-          model: LIVE_MODEL,
-          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } } },
+          model: 'models/gemini-3.8-live',
+          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Kore' } } } },
           systemInstruction: { parts: [{ text: liveSystem(list) }] },
           tools: liveTools(),
-          inputAudioTranscription: {}, outputAudioTranscription: {}
+          inputAudioTranscription: {}, outputAudioTranscription: {},
+          realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: 'START_SENSITIVITY_LOW', endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', prefixPaddingMs: 300, silenceDurationMs: 1400 } },
+          contextWindowCompression: { slidingWindow: {} }
         } }));
       };
       ws.onmessage = function (ev) {
         var p = ev.data;
         (typeof p === 'string' ? Promise.resolve(p) : (p.text ? p.text() : new Response(p).text())).then(function (txt) { liveMsg(JSON.parse(txt), list); });
       };
-      ws.onerror = function () { liveStop('⚠️ انقطع الاتصال، اكبس كمان مرة'); };
-      ws.onclose = function (e) { if (LIVE.on) liveStop(e && e.reason ? '⚠️ ' + e.reason.slice(0, 80) : '⚠️ انقطع الاتصال، اكبس كمان مرة'); };
+      ws.onclose = function (e) { if (LIVE.on) liveStop(LIVE.ready ? 'انقطعت المحادثة، اكبس الزر لتكمل' : '⚠️ ما زبط الاتصال ' + (e && e.reason ? e.reason.slice(0, 60) : '')); };
     }).catch(function (e) {
-      liveStop('⚠️ ' + (/Permission|NotAllowed/i.test(String(e && (e.name || e.message))) ? 'اسمح للمايك وجرّب كمان مرة' : 'ما زبط: ' + (e && e.message || e)));
+      liveStop('⚠️ ' + (/Permission|NotAllowed/i.test(String(e && (e.name || e.message))) ? 'اسمح للمايك من إعدادات المتصفح وجرّب كمان مرة' : 'ما زبط: ' + (e && e.message || e)));
     });
   }
   function liveMic() {
-    var AC = window.AudioContext || window.webkitAudioContext;
-    var ctx = new AC(); LIVE.ctxIn = ctx;
-    var src = ctx.createMediaStreamSource(LIVE.stream);
-    var proc = ctx.createScriptProcessor(4096, 1, 1); LIVE.proc = proc;
-    var ratio = ctx.sampleRate / 16000;
+    var ctx = LIVE.ctx, src = ctx.createMediaStreamSource(LIVE.stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+    LIVE.src = src; LIVE.proc = proc; var ratio = ctx.sampleRate / 16000;
     proc.onaudioprocess = function (e) {
-      if (!LIVE.on || !LIVE.ws || LIVE.ws.readyState !== 1) return;
-      var inp = e.inputBuffer.getChannelData(0), n = Math.floor(inp.length / ratio), out = new Int16Array(n);
-      for (var i = 0; i < n; i++) { var s = inp[Math.floor(i * ratio)]; s = Math.max(-1, Math.min(1, s)); out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF; }
+      if (!LIVE.on || !LIVE.ws || LIVE.ws.readyState !== 1 || !LIVE.ready) return;
+      var inp = e.inputBuffer.getChannelData(0), n = Math.floor(inp.length / ratio), out = new Int16Array(n), sum = 0;
+      for (var i = 0; i < n; i++) { var a = Math.floor(i * ratio), b = Math.min(inp.length, Math.floor((i + 1) * ratio)), t = 0; for (var j = a; j < b; j++) t += inp[j]; var v = t / Math.max(1, b - a); sum += v * v; v = Math.max(-1, Math.min(1, v)); out[i] = v < 0 ? v * 0x8000 : v * 0x7FFF; }
+      LIVE.level = Math.min(1, Math.sqrt(sum / Math.max(1, n)) * 6); if (LIVE.level > 0.12) LIVE.last = Date.now();
       LIVE.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromBuf(out.buffer), mimeType: 'audio/pcm;rate=16000' } } }));
     };
-    src.connect(proc); proc.connect(ctx.destination);
+    var mute = ctx.createGain(); mute.gain.value = 0; src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
   }
   function livePlay(b64) {
-    var AC = window.AudioContext || window.webkitAudioContext;
-    if (!LIVE.ctxOut) LIVE.ctxOut = new AC({ sampleRate: 24000 });
-    var ctx = LIVE.ctxOut;
-    var bin = atob(b64), n = bin.length / 2, buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+    var ctx = LIVE.ctx, bin = atob(b64), n = bin.length >> 1, buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
     for (var i = 0; i < n; i++) { var v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v >= 0x8000) v -= 0x10000; ch[i] = v / 0x8000; }
-    var s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+    var s = ctx.createBufferSource(); s.buffer = buf; s.connect(LIVE.an);
     var t = Math.max(ctx.currentTime + 0.03, LIVE.playAt); s.start(t); LIVE.playAt = t + buf.duration;
-    LIVE.sources.push(s); s.onended = function () { LIVE.sources = LIVE.sources.filter(function (x) { return x !== s; }); };
+    LIVE.sources.push(s); if (LIVE.state !== 'speak') orbState('speak');
+    s.onended = function () { LIVE.sources = LIVE.sources.filter(function (x) { return x !== s; }); if (!LIVE.sources.length && LIVE.on && LIVE.state === 'speak') orbState(LIVE.toolsBusy ? 'think' : 'listen'); };
   }
+  (function meter() {
+    var o = $('madaOrb'), buf = new Uint8Array(128), lv = 0;
+    if (o && LIVE.on) {
+      if (LIVE.state === 'speak' && LIVE.an) { LIVE.an.getByteTimeDomainData(buf); var m = 0; for (var i = 0; i < buf.length; i++) m = Math.max(m, Math.abs(buf[i] - 128)); lv = Math.min(1, m / 50); }
+      else if (LIVE.state === 'listen') lv = LIVE.level;
+      o.style.setProperty('--lv', lv.toFixed(2));
+    }
+    requestAnimationFrame(meter);
+  })();
+  var meTxt = '', aiTxt = '';
   function liveMsg(m, list) {
-    if (m.setupComplete) { liveMic(); liveStatus('🟢 احكي معي هلأ... (اكبس لتسكير المحادثة)', true); return; }
+    if (m.setupComplete) {
+      LIVE.ready = true; LIVE.last = Date.now(); liveMic(); orbState('listen'); caption('🎙️ بسمعك… احكي');
+      clearInterval(LIVE.idleT); LIVE.idleT = setInterval(function () { if (LIVE.on && LIVE.state === 'listen' && Date.now() - LIVE.last > 120000) liveStop('سكّرت المحادثة لأنه ما في حكي'); }, 5000);
+      return;
+    }
     var sc = m.serverContent;
     if (sc) {
-      if (sc.interrupted) { LIVE.sources.forEach(function (s) { try { s.stop(); } catch (e) {} }); LIVE.sources = []; LIVE.playAt = 0; }
-      if (sc.inputTranscription && sc.inputTranscription.text) {
-        if (!LIVE.meB) LIVE.meB = bubble('me', ''); LIVE.meB.textContent += sc.inputTranscription.text; LIVE.aiB = null;
-      }
-      if (sc.outputTranscription && sc.outputTranscription.text) {
-        if (!LIVE.aiB) LIVE.aiB = bubble('ai', ''); LIVE.aiB.textContent += sc.outputTranscription.text; LIVE.meB = null;
-      }
-      var parts = sc.modelTurn && sc.modelTurn.parts || [];
-      parts.forEach(function (p) { if (p.inlineData && p.inlineData.data) livePlay(p.inlineData.data); });
-      if (sc.turnComplete) { LIVE.aiB = null; LIVE.meB = null; }
+      if (sc.interrupted) { LIVE.sources.forEach(function (s) { try { s.stop(); } catch (e) {} }); LIVE.sources = []; LIVE.playAt = 0; aiTxt = ''; orbState('listen'); }
+      if (sc.inputTranscription && sc.inputTranscription.text) { meTxt += sc.inputTranscription.text; caption(meTxt.trim(), 'me'); LIVE.last = Date.now(); }
+      if (sc.outputTranscription && sc.outputTranscription.text) { meTxt = ''; aiTxt += sc.outputTranscription.text; caption(aiTxt.trim(), 'ai'); }
+      (sc.modelTurn && sc.modelTurn.parts || []).forEach(function (p) { if (p.inlineData && p.inlineData.data) livePlay(p.inlineData.data); });
+      if (sc.turnComplete) { meTxt = ''; aiTxt = ''; if (!LIVE.sources.length) orbState(LIVE.toolsBusy ? 'think' : 'listen'); }
     }
     if (m.toolCall && m.toolCall.functionCalls) {
-      var resp = m.toolCall.functionCalls.map(function (fc) { return { id: fc.id, name: fc.name, response: { result: liveTool(fc.name, fc.args || {}, list) } }; });
-      try { LIVE.ws.send(JSON.stringify({ toolResponse: { functionResponses: resp } })); } catch (e) {}
+      LIVE.toolsBusy++; orbState('think');
+      Promise.all(m.toolCall.functionCalls.map(function (fc) {
+        return Promise.resolve(liveTool(fc.name, fc.args || {}, list)).then(function (r) { return { id: fc.id, name: fc.name, response: { result: r } }; })
+          .catch(function (e) { return { id: fc.id, name: fc.name, response: { error: String(e && e.message || e) } }; });
+      })).then(function (resp) { LIVE.toolsBusy = Math.max(0, LIVE.toolsBusy - 1); try { LIVE.ws.send(JSON.stringify({ toolResponse: { functionResponses: resp } })); } catch (e) {} });
     }
-    if (m.goAway) liveStatus('⏳ الجلسة رح تخلص قريب، اكبس كمان مرة بعدها', true);
   }
   function liveTool(name, a, list) {
-    if (name === 'show_product') { var p = findP(list, a.code); if (!p) return 'مش لاقي منتج ' + a.code; pending = null; showCard(p, {}); return p.code + ' | ' + p.stock + ' حبة | رفوف: ' + (shelves(p).join(' ') || 'ولا رف'); }
-    if (name === 'show_shelf') { var s = String(a.shelf || '').toUpperCase().replace(/\s+/g, ''); var items = list.filter(function (x) { return shelves(x).indexOf(s) >= 0; }); showShelf(list, s, false); return items.length ? items.map(function (x) { return x.code + ' (' + x.stock + ')'; }).join('، ') : 'الرف فاضي'; }
-    if (name === 'prepare_change') { runAction({ type: a.type, code: a.code, qty: a.qty, shelf: a.shelf, from_shelf: a.from_shelf }, list); return pending ? 'جاهز على الشاشة، اسأل الموظف إذا يحفظ' : 'ما لقيت المنتج'; }
-    if (name === 'confirm_save') { if (!pending) return 'ما في إشي جاهز للحفظ'; doPending(); return 'عم بحفظ هلأ'; }
-    if (name === 'cancel_change') { pending = null; out(''); return 'انلغى'; }
+    if (name === 'show_product') { var p = findP(list, a.code); if (!p) return 'مش لاقي منتج ' + a.code; pageSearch(p.code); return p.code + ' | ' + (p.brand || '') + ' | ' + p.stock + ' حبة | رفوف: ' + (shelves(p).join(' ') || 'ولا رف') + ' (انفتح عالصفحة)'; }
+    if (name === 'show_shelf') { var s = String(a.shelf || '').toUpperCase().replace(/\s+/g, ''); var items = list.filter(function (x) { return shelves(x).indexOf(s) >= 0; }); pageSearch(s); return items.length ? items.map(function (x) { return x.code + ' (' + x.stock + ')'; }).join('، ') : 'ما في إشي مسجل على ' + s; }
+    if (name === 'search_page') { pageSearch(String(a.text || '')); return 'انعرض عالصفحة'; }
+    if (name === 'clear_search') { pageSearch(''); return 'رجعت كل المنتجات'; }
+    if (name === 'prepare_change') {
+      var pp = findP(list, a.code); if (!pp) return 'ما لقيت المنتج ' + a.code;
+      var t = String(a.type || ''); if (['set_qty', 'add_qty', 'add_shelf', 'move'].indexOf(t) < 0) return 'نوع تغيير مش معروف';
+      pending = { type: t, p: pp, qty: a.qty == null ? null : parseInt(a.qty, 10), shelf: String(a.shelf || '').toUpperCase().replace(/\s+/g, ''), from: String(a.from_shelf || '').toUpperCase().replace(/\s+/g, '') };
+      pageSearch(pp.code); pill(true);
+      return 'جاهز (لسا ما انحفظ): ' + $('madaPillT').textContent + '. اسأل الموظف «أحفظ؟»';
+    }
+    if (name === 'confirm_save') { if (!pending) return 'ما في إشي جاهز للحفظ'; var code = pending.p.code; pill(false); doPending(); setTimeout(function () { pageSearch(code); }, 1500); return 'عم بحفظ هلأ'; }
+    if (name === 'cancel_change') { pending = null; pill(false); return 'انلغى'; }
+    if (SERVER_TOOLS[name]) return postJson(LIVE_API, { action: 'assistant_tool', name: name, args: a }, 30000).then(function (j) { if (!j || !j.ok) throw new Error(j && j.error || 'خطأ'); return j.result.result; });
     return 'أداة مش معروفة';
   }
   // ---- جملة مكتوبة/محكية ----
