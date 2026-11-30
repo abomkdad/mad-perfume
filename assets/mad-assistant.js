@@ -201,7 +201,7 @@
   }
   function openVoice() {
     var v = $('madaVf');
-    if (!v.firstChild) v.innerHTML = '<iframe src="/assistant.html?embed=1&v=41" allow="microphone; autoplay"></iframe>';
+    if (!v.firstChild) v.innerHTML = '<iframe src="/assistant.html?embed=1&v=42" allow="microphone; autoplay"></iframe>';
     v.classList.add('open');
   }
   function closeVoice() { $('madaVf').classList.remove('open'); }
