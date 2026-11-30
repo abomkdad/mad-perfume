@@ -46,6 +46,7 @@ header button{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius
   </div>
   <div id="busy">⏳ المساعد بفكّر...</div>
   <div id="bar">
+    <button id="lang" type="button" title="لغة الحكي" style="background:#eee;font-size:13px">عربي</button>
     <button id="live" type="button">🎧 مباشر</button>
     <button id="mic" type="button">🎤</button>
     <input id="in" placeholder="اسأل أو اطلب…" enterkeyhint="send">
@@ -88,9 +89,9 @@ header button{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius
     var ok=document.createElement('button');ok.className='ok';ok.textContent='💾 احفظ';
     var no=document.createElement('button');no.className='no';no.textContent='إلغاء';
     ok.onclick=function(){ok.disabled=no.disabled=true;ok.textContent='⏳';
-      api({action:'assistant_apply',pending:p}).then(function(r){d.innerHTML='<b>'+esc(r.message)+'</b>';hist.push({role:'model',text:r.message});saveHist();say('انحفظ',function(){if(live)startRec(true);});})
+      api({action:'assistant_apply',pending:p}).then(function(r){d.innerHTML='<b>'+esc(r.message)+'</b>';hist.push({role:'model',text:r.message});saveHist();say('انحفظ',function(){if(live)listen(true);});})
       .catch(function(e){d.innerHTML='<b>⚠️ '+esc(e.message)+'</b>';});};
-    no.onclick=function(){d.innerHTML='<b>❌ انلغى: '+esc(p.label)+'</b>';hist.push({role:'model',text:'انلغى التعديل: '+p.label});saveHist();if(live)startRec(true);};
+    no.onclick=function(){d.innerHTML='<b>❌ انلغى: '+esc(p.label)+'</b>';hist.push({role:'model',text:'انلغى التعديل: '+p.label});saveHist();if(live)listen(true);};
     d.appendChild(ok);d.appendChild(no);addEl(d);
   }
   function money(n){return (Math.round((Number(n)||0)*100)/100).toFixed(2);}
@@ -115,14 +116,36 @@ header button{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius
     if(busy)return;
     if(text){hist.push({role:'user',text:text});saveHist();add('u',esc(text));}else add('u','🎤 رسالة صوتية');
     setBusy(true);
-    api({action:'assistant_chat',messages:hist.slice(-14),audio:audio||'',mime:mime||''}).then(function(r){
+    api({action:'assistant_chat',messages:hist.slice(-14),audio:audio||'',mime:mime||'',tts:!muted}).then(function(r){
       setBusy(false);
       var reply=(r&&r.reply)||'تمام.';
       hist.push({role:'model',text:reply});saveHist();add('a',esc(reply));
       (r.pending||[]).forEach(pendingCard);(r.ui||[]).forEach(uiAction);
-      say(reply,function(){if(live&&!(r.pending||[]).length)startRec(true);});
+      speakReply(r,reply,function(){if(live&&!(r.pending||[]).length)listen(true);});
     }).catch(function(e){setBusy(false);add('e','⚠️ '+esc(e.message));if(live)setLive(false);});
   }
+  var actx=null,lang='ar-SA';try{lang=localStorage.getItem('waLang')||'ar-SA';}catch(e){}
+  function unlockAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();}catch(e){}}
+  function playPcm(a,then){try{unlockAudio();var bin=atob(a.data),n=bin.length>>1,f=new Float32Array(n);for(var i=0;i<n;i++){var v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;f[i]=v/32768;}
+    var rate=Number((String(a.mime).match(/rate=(\d+)/)||[])[1])||24000;var b=actx.createBuffer(1,n,rate);b.getChannelData(0).set(f);var src=actx.createBufferSource();src.buffer=b;src.connect(actx.destination);src.onended=function(){if(then)then();};src.start();}catch(e){if(then)then();}}
+  function speakReply(r,t,then){if(muted){if(then)then();return;}if(r&&r.audio&&r.audio.data)playPcm(r.audio,then);else say(t,then);}
+  // ---- الاستماع: التعرّف على الكلام بالمتصفح (أدق وأسرع)، وإذا مش مدعوم بنسجّل صوت ----
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition,recog=null;
+  function setLang(l){lang=l;try{localStorage.setItem('waLang',l);}catch(e){}$('lang').textContent=l.indexOf('he')===0?'עברית':'عربي';}
+  function listen(auto){
+    if(busy||recog||rec)return;
+    if(!SR){startRec(auto);return;}
+    try{recog=new SR();}catch(e){recog=null;startRec(auto);return;}
+    recog.lang=lang;recog.interimResults=true;recog.continuous=false;recog.maxAlternatives=1;
+    var finalText='';$('mic').classList.add('rec');$('in').placeholder='🎤 بسمعك... احكي';
+    recog.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)finalText+=e.results[i][0].transcript;else t+=e.results[i][0].transcript;}$('in').value=(finalText+' '+t).trim();};
+    recog.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){add('e','⚠️ اسمح للمايك من إعدادات المتصفح (رمز القفل جنب الرابط)');setLive(false);}};
+    recog.onend=function(){recog=null;$('mic').classList.remove('rec');$('in').placeholder='اسأل أو اطلب…';
+      var t=finalText.trim()||$('in').value.trim();$('in').value='';
+      if(t)ask(t);else if(live)setTimeout(function(){listen(true);},250);};
+    try{recog.start();}catch(e){recog=null;$('mic').classList.remove('rec');startRec(auto);}
+  }
+  function stopListen(){if(recog){try{recog.stop();}catch(e){}}else stopRec();}
   function startRec(auto){
     if(rec||busy)return;
     if(!navigator.mediaDevices||!window.MediaRecorder){add('e','⚠️ المتصفح ما بيدعم التسجيل');setLive(false);return;}
@@ -147,20 +170,21 @@ header button{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius
       var src=audioCtx.createMediaStreamSource(s),an=audioCtx.createAnalyser();an.fftSize=512;src.connect(an);
       var buf=new Uint8Array(an.fftSize),spoke=false,quiet=0,t0=Date.now();
       vadTimer=setInterval(function(){an.getByteTimeDomainData(buf);var m=0;for(var i=0;i<buf.length;i++){var v=Math.abs(buf[i]-128);if(v>m)m=v;}
-        if(m>14){spoke=true;quiet=0;}else quiet+=100;
+        if(m>8){spoke=true;quiet=0;}else quiet+=100;
         if((spoke&&quiet>1300)||Date.now()-t0>30000||(!spoke&&Date.now()-t0>12000))stopRec();},100);
     }catch(e){}
   }
   function setLive(on){live=on;$('live').classList.toggle('on',on);$('live').textContent=on?'🎧 شغّال':'🎧 مباشر';
-    if(on){say('أنا سامعك',function(){startRec(true);});}else{stopRec();if(window.speechSynthesis)speechSynthesis.cancel();}}
+    if(on){unlockAudio();listen(true);}else{stopListen();if(window.speechSynthesis)speechSynthesis.cancel();}}
   $('clr').onclick=function(){hist=[];saveHist();render();};
   $('spk').onclick=function(){setMute(!muted);};
-  $('send').onclick=function(){var t=$('in').value.trim();if(!t)return;$('in').value='';ask(t);};
+  $('send').onclick=function(){unlockAudio();var t=$('in').value.trim();if(!t)return;$('in').value='';ask(t);};
   $('in').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('send').onclick();}});
-  $('mic').onclick=function(){if(rec)stopRec();else startRec(false);};
+  $('mic').onclick=function(){unlockAudio();if(recog||rec)stopListen();else listen(false);};
+  $('lang').onclick=function(){setLang(lang.indexOf('he')===0?'ar-SA':'he-IL');};
   $('live').onclick=function(){setLive(!live);};
-  Array.prototype.forEach.call($('chips').querySelectorAll('button'),function(b){b.onclick=function(){ask(b.textContent);};});
-  setMute(muted);render();
+  Array.prototype.forEach.call($('chips').querySelectorAll('button'),function(b){b.onclick=function(){unlockAudio();ask(b.textContent);};});
+  setMute(muted);setLang(lang);render();
   if(/[?&]live=1/.test(location.search))setTimeout(function(){setLive(true);},400);
 })();
 </script>
