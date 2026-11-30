@@ -491,7 +491,7 @@
       'طابق اللي سمعته مع القائمة تحت: إذا الحرف مش واضح شوف أي كود موجود بنفس الرقم؛ واحد بس خذه، أكثر من واحد اسأل. العطور اللي إلها أسماء طابقها مع أقرب اسم.\n' +
       'الأدوات: لما يسأل عن منتج افتحه بـ show_product وجاوب من القائمة؛ رف → show_shelf. تعديل كمية/رف → prepare_change، احكي شو جهّزت واسأل «أحفظ؟»، وبس لما يوافق confirm_save. ما تحكي انحفظ قبل confirm_save.\n' +
       'الرف = حرف المستوى (A تحت، B نص، C فوق، F طبلية عالأرض، G المنطقة G) + رقم. الكرتونة 48 حبة لعطور MEN و WOMEN.\n' +
-      'للفواتير والإحصائيات والديون وطلبات الوكلاء استعمل أدواتها (التواريخ yyyy-MM-dd، «هالشهر» = من أول الشهر لليوم). جاوب بس من القائمة أو الأدوات وما تخترع أرقام. الأكواد اكتبها زي ما هي (X102).\n' +
+      'للفواتير والإحصائيات والديون وطلبات الوكلاء استعمل أدواتها (التواريخ yyyy-MM-dd، «هالشهر» = من أول الشهر لليوم). جاوب بس من القائمة أو الأدوات وما تخترع أرقام. الأكواد اكتبها زي ما هي (X102). الباركود ما تذكره أبداً إلا إذا الموظف طلبه.\n' +
       'قائمة المنتجات (كود | نوع | كمية | رفوف):\n' + catalogOf(list);
   }
   function orbState(s) {
@@ -623,7 +623,7 @@
     }
   }
   function liveTool(name, a, list) {
-    if (name === 'show_product') { var p = findP(list, a.code); if (!p) return 'مش لاقي منتج ' + a.code; pageSearch(p.code); return p.code + ' | ' + (p.brand || '') + ' | ' + p.stock + ' حبة | رفوف: ' + (shelves(p).join(' ') || 'ولا رف') + ' (انفتح عالصفحة)'; }
+    if (name === 'show_product') { var p = findP(list, a.code); if (!p) return 'مش لاقي منتج ' + a.code; pageSearch(p.code); return p.code + ' | ' + (p.brand || '') + ' | ' + p.stock + ' حبة | رفوف: ' + (shelves(p).join(' ') || 'ولا رف') + ' (انفتح عالصفحة)' + (p.barcode ? ' | باركود: ' + p.barcode + ' (ما تحكيه إلا إذا طلبه)' : ''); }
     if (name === 'show_shelf') { var s = String(a.shelf || '').toUpperCase().replace(/\s+/g, ''); var items = list.filter(function (x) { return shelves(x).indexOf(s) >= 0; }); pageSearch(s); return items.length ? items.map(function (x) { return x.code + ' (' + x.stock + ')'; }).join('، ') : 'ما في إشي مسجل على ' + s; }
     if (name === 'search_page') { pageSearch(String(a.text || '')); return 'انعرض عالصفحة'; }
     if (name === 'clear_search') { pageSearch(''); return 'رجعت كل المنتجات'; }
