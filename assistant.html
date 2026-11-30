@@ -53,6 +53,7 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
 <div class="app">
   <header>
     <h1>🤖 مساعد المخزن</h1>
+    <button id="mdl" type="button">🧠 موديل 1</button>
     <button id="clr" type="button">🗑️ مسح</button>
   </header>
   <div id="log"></div>
@@ -91,7 +92,7 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   }
   var ST={idle:['اضغط الدائرة وابدأ الحكي','زي مكالمة: بتحكي، بسمعك، وبرد عليك بالصوت. وبتقدر تقاطعني.','اضغط وتحدث'],
     conn:['⏳ عم بوصل…','لحظة صغيرة','…'],
-    listen:['🎙️ بسمعك… احكي','لما تخلص حكي بستنى ثانية وبرد','اضغط لتوقف المكالمة'],
+    listen:['🎙️ بسمعك… احكي','خذ راحتك، لما تسكت ثانية ونص برد','اضغط لتوقف المكالمة'],
     think:['🔎 بدوّر بالشيت…','لحظة','اضغط لتوقف المكالمة'],
     speak:['🔊 بحكي…','احكي فوقي إذا بدك تقاطعني','اضغط لتوقف المكالمة']};
   var state='idle';
@@ -146,10 +147,13 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
 
   // ---------- جلسة Gemini Live ----------
   var toolsBusy=0,ws=null,ready=false,on=false,cfg=null,models=[],mi=0,uBub=null,aBub=null,uTxt='',aTxt='',lastVoice=0,idleTimer=null;
+  var EXTRA='\nالموظفين بحكوا عربي فلسطيني (منطقة المثلث/أم الفحم) وبخلطوا كلمات عبري (رف=מדף، كرتونة، מלאי). الحكي ممكن يكون فيه وقفات، استنى لحد ما يخلص فكرته. '+
+    'إذا مش متأكد 100% شو قصده، احكيله شو فهمت بجملة قصيرة واسأله «هيك قصدك؟» قبل ما تدوّر. لا تجاوب عن إشي ما انسأل عنه. لما تكتب أو تحكي الأكواد خليها زي ما هي بالشيت (X102، A16).';
+  var modelPref='';try{modelPref=localStorage.getItem('waModel')||'';}catch(e){}
   function orderModels(list){var a=(list||[]).slice();a.sort(function(x,y){function s(n){var v=(n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1];return (Number(v)||0)*10+(/native-audio|live/.test(n)?1:0);}return s(y)-s(x);});return a;}
   function start(){
     if(on)return;on=true;ensureCtx();setState('conn');
-    Promise.all([api({action:'assistant_live'}),startMic()]).then(function(r){cfg=r[0];models=orderModels(cfg.models);mi=0;connect();})
+    Promise.all([api({action:'assistant_live'}),startMic()]).then(function(r){cfg=r[0];cfg.system=cfg.system.replace(/الأكواد اقرأها[^\n]*?\)\. /,'');models=orderModels(cfg.models);if(modelPref){models=models.filter(function(m){return m!==modelPref;});models.unshift(modelPref);}mi=0;connect();})
       .catch(function(e){stop();add('e','⚠️ '+esc(/Permission|NotAllowed/i.test(e&&e.name||e)?'المايك مسكّر. اسمح للمايك من إعدادات المتصفح (رمز القفل جنب عنوان الصفحة).':(e.message||e)));});
   }
   function connect(){
@@ -159,10 +163,10 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
       ws.send(JSON.stringify({setup:{
         model:'models/'+model,
         generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:cfg.voice||'Kore'}}}},
-        systemInstruction:{parts:[{text:cfg.system}]},
+        systemInstruction:{parts:[{text:cfg.system+EXTRA}]},
         tools:[{functionDeclarations:cfg.tools}],
         inputAudioTranscription:{},outputAudioTranscription:{},
-        realtimeInputConfig:{automaticActivityDetection:{silenceDurationMs:700}},
+        realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:'START_SENSITIVITY_LOW',endOfSpeechSensitivity:'END_SENSITIVITY_LOW',prefixPaddingMs:300,silenceDurationMs:1400}},
         contextWindowCompression:{slidingWindow:{}}
       }}));
     };
@@ -253,6 +257,11 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   // ---------- الأزرار ----------
   $('orb').onclick=function(){if(on)stop();else start();};
   $('clr').onclick=function(){hist=[];saveHist();render();};
+  var MODELS=[['gemini-3.8-live','🧠 موديل 1'],['gemini-2.5-flash-native-audio-preview-12-2025','🧠 موديل 2']];
+  function showMdl(){var i=MODELS.findIndex(function(x){return x[0]===modelPref;});$('mdl').textContent=(MODELS[i<0?0:i])[1];}
+  $('mdl').onclick=function(){var i=MODELS.findIndex(function(x){return x[0]===modelPref;});i=(i<0?0:i);modelPref=MODELS[(i+1)%MODELS.length][0];try{localStorage.setItem('waModel',modelPref);}catch(e){}showMdl();
+    add('a','بدّلت لـ '+$('mdl').textContent.replace('🧠 ','')+'. جرّب احكي معي وشوف أي واحد بفهمك أحسن.');if(on){stop();start();}};
+  showMdl();
   $('send').onclick=function(){var t=$('in').value.trim();if(!t)return;$('in').value='';sendText(t);};
   $('in').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('send').onclick();}});
   [].forEach.call($('chips').querySelectorAll('button'),function(b){b.onclick=function(){sendText(b.textContent);};});
