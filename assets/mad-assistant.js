@@ -482,12 +482,17 @@
     Object.keys(SERVER_TOOLS).forEach(function (k) { d.push({ name: k, description: SERVER_TOOLS[k][0], parameters: obj(SERVER_TOOLS[k][1]) }); });
     return [{ functionDeclarations: d }];
   }
+  function letters(list) { var o = {}; list.forEach(function (p) { var m = /^([A-Za-z]{1,2})\s?\d{2,3}/.exec(String(p.code || '')); if (m) o[m[1].toUpperCase()] = 1; }); return Object.keys(o).sort().join(' '); }
   function liveSystem(list) {
     var today = new Date(); var iso = today.getFullYear() + '-' + ('0' + (today.getMonth() + 1)).slice(-2) + '-' + ('0' + today.getDate()).slice(-2);
     return 'أنت «مساعد المخزن» لشركة عطور MAD بمخزن وادي النسور. اليوم ' + iso + '. الموظف شايف صفحة المخزن وإنت بتشغّلها له بالأدوات وهو بيتفرج.\n' +
       'اللغات: الموظفين بحكوا عربي فلسطيني (المثلث/أم الفحم)، عبري، وإنجليزي، وبيخلطوهم. رد بنفس لغته، وإذا خلط رد عربي. جمل قصيرة كثير (جملة أو ثنتين)، طبيعي وودود.\n' +
       'الكلام ممكن فيه وقفات، استنى لحد ما يخلص. إذا مش متأكد شو قصده احكي شو فهمت واسأل «هيك قصدك؟».\n' +
+      'ممنوع منعاً باتاً تحكي إسباني أو فرنساوي أو أي لغة غير العربي والعبري والإنجليزي. الافتراضي عربي فلسطيني. إذا الكلام مش واضح اعتبره عربي.\n' +
       'لفظ الأكواد: اسم الحرف بالعربي + الرقم. إكس=X، دبليو=W، بي=B أو P، إيه/إي=A أو E، سي=C، دي=D، إف=F، جي=G أو J، إتش=H، كي=K، إل=L، إم=M، إن=N، أو=O، آر=R، إس=S، تي=T، ڤي=V، واي=Y. «مية وخمسين»=150. ' +
+      'انتبه: «إل» بتنسمع زي «ال» التعريف: «ال مية وتلاتة» أو «الـ103» يعني على الأغلب L103 إذا موجود بالقائمة. «إم» ممكن تنسمع «ام»، و«إن» ممكن تنسمع «ان». ' +
+      'الحروف الموجودة فعلاً بأكواد المخزن: ' + letters(list) + '. إذا سمعت حرف مش من هدول، اختار حرف منهم إله نفس الرقم. ' +
+      'لما مش متأكد من الحرف، كرر الكود بطريقة واضحة مع الاسم/النوع (مثلاً «L103 الرجالي؟») قبل ما تجاوب. ' +
       'طابق اللي سمعته مع القائمة تحت: إذا الحرف مش واضح شوف أي كود موجود بنفس الرقم؛ واحد بس خذه، أكثر من واحد اسأل. العطور اللي إلها أسماء طابقها مع أقرب اسم.\n' +
       'الأدوات: لما يسأل عن منتج افتحه بـ show_product وجاوب من القائمة؛ رف → show_shelf. تعديل كمية/رف → prepare_change، احكي شو جهّزت واسأل «أحفظ؟»، وبس لما يوافق confirm_save. ما تحكي انحفظ قبل confirm_save.\n' +
       'الرف = حرف المستوى (A تحت، B نص، C فوق، F طبلية عالأرض، G المنطقة G) + رقم. الكرتونة 48 حبة لعطور MEN و WOMEN.\n' +
@@ -553,7 +558,7 @@
       ws.onopen = function () {
         ws.send(JSON.stringify({ setup: {
           model: 'models/gemini-3.8-live',
-          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Kore' } } } },
+          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { languageCode: 'ar-XA', voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Kore' } } } },
           systemInstruction: { parts: [{ text: liveSystem(list) }] },
           tools: liveTools(),
           inputAudioTranscription: {}, outputAudioTranscription: {},
