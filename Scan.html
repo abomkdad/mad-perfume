@@ -45,6 +45,11 @@
       <datalist id="empList"></datalist>
     </div>
 
+    <div id="reasonWrap" class="hidden mb-2">
+      <select id="reasonSel" class="fld"></select>
+      <input id="reasonOther" class="fld mt-2 hidden" placeholder="اكتب سبب الإرجاع هنا" autocomplete="off" />
+    </div>
+
     <div id="camWrap" class="mb-2">
       <video id="video" playsinline muted autoplay></video>
       <div id="frame"></div>
@@ -91,8 +96,10 @@
     var Q_KEY = 'mad_scan_queue_v1', S_KEY = 'mad_scan_settings_v1', CFG_KEY = 'mad_scan_cfg_v1';
     var BATCH = 25, COOLDOWN_MS = 2500, MAX_KEEP = 3000;
     var OPS = [{ key: 'PICKUP', label: 'استلام شركة التوصيل' }, { key: 'RETURN', label: 'إرجاع للمخزن' }];
+    /* نفس أسباب الإرجاع اللي بشباك «تسجيل الرواجع» بالنظام */
+    var REASONS = ['العميل لا يرد على الهاتف', 'رفض الاستلام / غيّر رأيه', 'العنوان خاطئ أو غير مكتمل', 'تأخير في التوصيل', 'OTHER'];
     var queue = [], seen = {}, recentCodes = {};
-    var settings = { op: 'PICKUP', carrier: '', user: '' };
+    var settings = { op: 'PICKUP', carrier: '', user: '', reason: '', reasonOther: '' };
     // قائمة احتياطية داخل الصفحة: المنسدلة ما بتكون فاضية أبداً حتى لو السيرفر بطيء أو النت مقطوع
     var DEFAULT_CFG = {
       carriers: ['Hi Express', 'DriveX', 'Areen', 'Marwa', 'Lama', 'Aiat', 'Saeed', 'Manual'],
@@ -110,6 +117,7 @@
     function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
     function hhmmss(t) { var d = new Date(t); return isNaN(d) ? '' : d.toLocaleTimeString('en-GB'); }
     function opLabel(k) { for (var i = 0; i < OPS.length; i++) if (OPS[i].key === k) return OPS[i].label; return k; }
+    function currentReason() { return settings.reason === 'OTHER' ? String(settings.reasonOther || '').trim() : String(settings.reason || '').trim(); }
 
     /* ---------- الاتصال بالنظام (POST نصي بسيط — بدون انتظار من شاشة المسح) ---------- */
     async function post(body, timeoutMs) {
@@ -150,6 +158,7 @@
     function currentCheck() {
       if (settings.op === 'PICKUP' && !settings.carrier) return 'اختار شركة التوصيل فوق';
       if (!settings.user) return 'اكتب اسمك فوق';
+      if (settings.op === 'RETURN' && !currentReason()) return 'اختار سبب الإرجاع فوق';
       return '';
     }
 
@@ -163,6 +172,7 @@
       var key = settings.op + '|' + code.toUpperCase();
       if (seen[key]) { feedback('dup', code); return; }
       var it = { id: uid(), code: code, op: settings.op, carrier: settings.op === 'PICKUP' ? settings.carrier : '', user: settings.user,
+                 reason: settings.op === 'RETURN' ? currentReason() : '',
                  at: new Date().toISOString(), state: 'pending', tries: 0, next: 0 };
       queue.push(it); seen[key] = it.id; persist();   // محفوظ على الجهاز قبل الـ ✓
       feedback('ok', code);
@@ -285,7 +295,7 @@
       inFlight = true; inFlightAt = now;
       batch.forEach(function (it) { it.state = 'sending'; });
       persist(); renderSoon();
-      var payload = batch.map(function (it) { return { id: it.id, code: it.code, op: it.op, carrier: it.carrier, user: it.user, at: it.at }; });
+      var payload = batch.map(function (it) { return { id: it.id, code: it.code, op: it.op, carrier: it.carrier, user: it.user, reason: it.reason || '', at: it.at }; });
       try {
         var res = await post({ action: 'scan_batch', items: payload }, 90000);
         var map = {}; (res || []).forEach(function (r) { map[r.id] = r; });
@@ -332,7 +342,7 @@
           : it.state === 'pending' ? '<span class="text-amber-300">⏳ بانتظار</span>'
           : it.state === 'dismissed' ? '<span class="text-slate-500">مخفي</span>'
           : '<span class="text-rose-400">✕ خطأ</span>';
-        return '<div class="row"><span>' + esc(it.code) + ' <span class="text-slate-500 text-xs">' + hhmmss(it.at) + ' · ' + esc(opLabel(it.op)) + '</span></span>' + st + '</div>';
+        return '<div class="row"><span>' + esc(it.code) + ' <span class="text-slate-500 text-xs">' + hhmmss(it.at) + ' · ' + esc(opLabel(it.op)) + (it.reason ? ' · ' + esc(it.reason) : '') + '</span></span>' + st + '</div>';
       }).join('') || '<div class="row text-slate-500">لسا ما في مسح</div>';
     }
 
@@ -349,6 +359,12 @@
       sel.disabled = settings.op !== 'PICKUP'; sel.style.opacity = settings.op === 'PICKUP' ? '1' : '.35';
       $('empList').innerHTML = cfg.employees.map(function (e) { return '<option value="' + esc(e) + '"></option>'; }).join('');
       $('userInp').value = settings.user || '';
+      var isRet = settings.op === 'RETURN';
+      $('reasonWrap').classList.toggle('hidden', !isRet);
+      $('reasonSel').innerHTML = '<option value="">— سبب الإرجاع —</option>' + REASONS.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r === 'OTHER' ? 'سبب آخر…' : r) + '</option>'; }).join('');
+      $('reasonSel').value = settings.reason || '';
+      $('reasonOther').classList.toggle('hidden', settings.reason !== 'OTHER');
+      $('reasonOther').value = settings.reasonOther || '';
     }
 
     async function loadConfig() {
@@ -370,6 +386,11 @@
       queue.forEach(function (it) { if (it.state === 'sending') it.state = 'pending'; });
       rebuildSeen();
       settings = Object.assign(settings, load(S_KEY, {}));
+      /* فتح الصفحة من زر «مسح الرواجع» بالنظام: ?op=RETURN بيفتحها جاهزة على وضع الإرجاع */
+      try {
+        var qop = String(new URLSearchParams(location.search).get('op') || '').toUpperCase();
+        if (qop === 'RETURN' || qop === 'PICKUP') { settings.op = qop; save(S_KEY, settings); }
+      } catch (e) {}
       var savedCfg = load(CFG_KEY, null);
       if (savedCfg && savedCfg.carriers && savedCfg.carriers.length) cfg = savedCfg;
       renderSettings(); render();
@@ -377,6 +398,12 @@
 
       $('carrierSel').onchange = function () { settings.carrier = this.value; save(S_KEY, settings); };
       $('userInp').oninput = function () { settings.user = this.value.trim(); save(S_KEY, settings); };
+      $('reasonSel').onchange = function () {
+        settings.reason = this.value; save(S_KEY, settings);
+        $('reasonOther').classList.toggle('hidden', settings.reason !== 'OTHER');
+        if (settings.reason === 'OTHER') $('reasonOther').focus();
+      };
+      $('reasonOther').oninput = function () { settings.reasonOther = this.value; save(S_KEY, settings); };
       $('startBtn').onclick = function () { if (scanning) stopCam(); else startCam(); };
       $('torchBtn').onclick = toggleTorch;
       $('syncBtn').onclick = function () { sync(true); };
