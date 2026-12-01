@@ -38,6 +38,7 @@
   button{flex:1;min-width:0;border:0;border-radius:12px;padding:14px 8px;font-size:16px;font-weight:700;font-family:inherit;color:#fff;background:#262626}
   button:active{opacity:.7}
   button:disabled{opacity:.35}
+  .bar>button{flex:1 1 auto;min-width:auto;white-space:nowrap;padding:13px 10px;font-size:15px}
   .primary{background:var(--accent)}
   .danger{background:var(--red)}
   .row{display:flex;align-items:center;gap:10px;width:100%;font-size:14px;color:var(--muted)}
@@ -49,6 +50,15 @@
   .rec-item .acts{display:flex;gap:8px}
   .rec-item .acts a,.rec-item .acts button{flex:1;text-align:center;text-decoration:none;color:#fff;background:#262626;border-radius:10px;padding:10px;font-size:14px;font-weight:700}
   #msg{color:#ffcc00;font-size:13px;padding:0 14px;min-height:0}
+  #trim{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:#0c0c0c}
+  #trim .thead{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+  #trim .thead button{flex:0 0 40px;padding:6px 0;font-size:16px}
+  #wave{width:100%;height:96px;border-radius:10px;touch-action:none;display:block;cursor:pointer}
+  #selInfo{font-size:12px;color:var(--muted);min-height:16px;font-variant-numeric:tabular-nums}
+  #trim .nudge{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+  #trim .nudge button{flex:1;padding:8px 0;font-size:13px}
+  #trim .tacts{display:flex;gap:8px}
+  #trim .tacts button{padding:12px 6px;font-size:15px}
   .hidden{display:none!important}
 </style>
 </head>
@@ -74,6 +84,21 @@
   <div id="guide"></div>
 </section>
 
+<!-- شريط القص -->
+<section id="trim" class="hidden">
+  <div class="thead"><b>✂ قص مقطع وتسجيله من جديد</b><button id="trimClose">✕</button></div>
+  <canvas id="wave"></canvas>
+  <div id="selInfo"></div>
+  <div class="nudge">
+    <span>البداية</span><button data-nudge="s,-0.2">−0.2</button><button data-nudge="s,0.2">+0.2</button>
+    <span>النهاية</span><button data-nudge="e,-0.2">−0.2</button><button data-nudge="e,0.2">+0.2</button>
+  </div>
+  <div class="tacts">
+    <button id="trimPlay">▶ اسمع من البداية</button>
+    <button id="trimCut" class="danger" disabled>✂ احذف وسجّل مكانه</button>
+  </div>
+</section>
+
 <div id="recordings"></div>
 
 <div class="bar" id="liveControls" style="display:none">
@@ -84,8 +109,10 @@
 <div class="bar">
   <button id="btnStart" class="danger">● بدء التسجيل</button>
   <button id="btnPause" class="hidden">⏸ إيقاف مؤقت</button>
-  <button id="btnUndo" class="hidden" style="background:#7a1f1a">↶ حذف آخر مقطع</button>
-  <button id="btnListen" class="hidden" style="background:#1d5a34">🎧 اسمع آخر 15 ثانية</button>
+  <button id="btnUndo" class="hidden" style="background:#7a1f1a">↶ تراجع</button>
+  <button id="btnListen" class="hidden" style="background:#1d5a34">🎧 اسمع</button>
+  <button id="btnTrim" class="hidden" style="background:#5a3d1d">✂ قص</button>
+  <button id="btnEnd" class="hidden" style="background:#1d3d5a">⏭ للآخر</button>
   <button id="btnScroll" class="hidden">▶ تحريك</button>
   <button id="btnStop" class="hidden primary">■ إنهاء</button>
   <button id="btnEdit" class="hidden">✎ السكريبت</button>
@@ -189,8 +216,13 @@
   }
 
   // ---------- التسجيل (مقاطع: كل إيقاف مؤقت يقفل مقطع) ----------
-  const btnUndo=$('btnUndo');
-  let stream=null, recorder=null, chunks=[], mime='', segments=[], segScroll=0, actx=null, session=false;
+  const btnUndo=$('btnUndo'), btnListen=$('btnListen'), btnTrim=$('btnTrim'), btnEnd=$('btnEnd');
+  const trimEl=$('trim'), wave=$('wave'), selInfo=$('selInfo'), trimPlay=$('trimPlay'), trimCut=$('trimCut');
+  let stream=null, recorder=null, mime='', segments=[], actx=null, session=false;
+  let insertAt=0;      // مكان المقطع الجاي بين المقاطع
+  let recStack=[];     // المقاطع المسجلة بالترتيب (للتراجع)
+  let marksInt=null;
+  const MARKS_PER_SEC=4, LISTEN_TAIL=15;
   function pickMime(){
     const c=['audio/mp4','audio/mp4;codecs=mp4a.40.2','audio/aac','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
     if(!window.MediaRecorder)return '';
@@ -198,6 +230,7 @@
     return '';
   }
   function extFor(m){return /mpeg|mp3/.test(m)?'mp3':/wav/.test(m)?'wav':/mp4|aac/.test(m)?'m4a':/ogg/.test(m)?'ogg':'webm'}
+  function fmtT(sec){sec=Math.max(0,sec);const m=Math.floor(sec/60),s=sec-m*60;return String(m).padStart(2,'0')+':'+(s<10?'0':'')+s.toFixed(1)}
 
   function showMode(rec){
     editor.style.display=rec?'none':'flex';
@@ -205,82 +238,269 @@
     live.style.display=rec?'flex':'none';
     btnStart.classList.toggle('hidden',rec);
     [btnPause,btnStop].forEach(b=>b.classList.toggle('hidden',!rec));
-    btnUndo.classList.add('hidden');
-    btnListen.classList.add('hidden');
-    btnEdit.classList.add('hidden');
+    [btnUndo,btnListen,btnTrim,btnEnd,btnEdit].forEach(b=>b.classList.add('hidden'));
     list.style.display=rec?'none':'flex';
   }
-  function refreshUndo(){
+  function refreshPaused(){
     const paused = session && !recorder;
-    btnUndo.classList.toggle('hidden', !(paused && segments.length));
-    btnUndo.textContent='↶ حذف آخر مقطع ('+segments.length+')';
-    btnListen.classList.toggle('hidden', !(paused && segments.length));
-    if(!(paused && segments.length)) stopListen();
+    btnUndo.classList.toggle('hidden', !(paused && recStack.length));
+    btnUndo.textContent='↶ تراجع ('+recStack.length+')';
+    btnListen.classList.toggle('hidden', !(paused && insertAt>0));
+    btnTrim.classList.toggle('hidden', !(paused && segments.length));
+    btnEnd.classList.toggle('hidden', !(paused && insertAt<segments.length));
+    if(!paused){stopPlay();closeTrim()}
   }
 
-  // ---------- الاستماع لآخر مقطع وقت الإيقاف المؤقت ----------
-  const btnListen=$('btnListen');
-  const LISTEN_TAIL=15; // ثواني من آخر المقطع
-  let listenSrc=null;
-  function listenLabel(){btnListen.textContent=listenSrc?'⏹ وقّف الاستماع':'🎧 اسمع آخر '+LISTEN_TAIL+' ثانية'}
-  function stopListen(){
-    if(listenSrc){try{listenSrc.onended=null;listenSrc.stop()}catch(e){} listenSrc=null}
-    listenLabel();
+  // ---------- المقاطع كصوت ----------
+  function ensureCtx(){const AC=window.AudioContext||window.webkitAudioContext;if(!actx)actx=new AC();return actx}
+  function segDur(s){return s.pcm?s.pcm.length/s.sr:s.dur/1000}
+  function totalDur(){return segments.reduce((n,s)=>n+segDur(s),0)}
+  function startOf(idx){let t=0;for(let i=0;i<idx;i++)t+=segDur(segments[i]);return t}
+  function recalc(){elapsed=Math.round(totalDur()*1000);timeEl.textContent=fmt(elapsed)}
+  async function getPcm(s){
+    if(s.pcm)return s.pcm;
+    ensureCtx();
+    const ab=await s.blob.arrayBuffer();
+    const b=await new Promise((ok,bad)=>{const p=actx.decodeAudioData(ab,ok,bad);if(p&&p.catch)p.catch(bad)});
+    const ch0=b.getChannelData(0);let pcm;
+    if(b.numberOfChannels>1){const ch1=b.getChannelData(1);pcm=new Float32Array(ch0.length);for(let i=0;i<ch0.length;i++)pcm[i]=(ch0[i]+ch1[i])/2}
+    else pcm=new Float32Array(ch0);
+    s.pcm=pcm;s.sr=b.sampleRate;s.dur=pcm.length/s.sr*1000;
+    return pcm;
   }
-  async function decodeSeg(seg){
-    if(seg.buf)return seg.buf;
-    const AC=window.AudioContext||window.webkitAudioContext;
-    if(!actx)actx=new AC();
-    const ab=await seg.blob.arrayBuffer();
-    seg.buf=await new Promise((ok,bad)=>{const p=actx.decodeAudioData(ab,ok,bad);if(p&&p.catch)p.catch(bad)});
-    return seg.buf;
-  }
-  btnListen.onclick=async()=>{
-    if(listenSrc){stopListen();return}
-    if(recorder||!segments.length)return;
-    try{
-      if(actx&&actx.state==='suspended')await actx.resume();
-      const buf=await decodeSeg(segments[segments.length-1]);
-      if(recorder)return;
-      const src=actx.createBufferSource();src.buffer=buf;src.connect(actx.destination);
-      src.onended=()=>{if(listenSrc===src){listenSrc=null;listenLabel()}};
-      listenSrc=src;listenLabel();
-      src.start(0,Math.max(0,buf.duration-LISTEN_TAIL));
-    }catch(e){
-      // بديل: تشغيل عادي
-      try{
-        const a=new Audio(URL.createObjectURL(segments[segments.length-1].blob));
-        listenSrc={stop(){a.pause()}};listenLabel();
-        a.onended=()=>{listenSrc=null;listenLabel()};
-        a.onloadedmetadata=()=>{if(isFinite(a.duration))a.currentTime=Math.max(0,a.duration-LISTEN_TAIL)};
-        await a.play();
-      }catch(err){listenSrc=null;listenLabel();say('ما قدرت أشغّل المقطع.')}
+  async function ensureAll(){for(const s of segments)await getPcm(s)}
+  // مكان النص (الخط الأزرق) عند ثانية معيّنة من التسجيل
+  function scrollAt(t){
+    let T=0;
+    for(const s of segments){
+      const d=segDur(s);
+      if(t<T+d||s===segments[segments.length-1]){
+        const m=s.marks||[];if(!m.length)return s.scroll;
+        const i=Math.max(0,Math.min(m.length-1,Math.floor(((s.moff||0)+Math.max(0,t-T))*MARKS_PER_SEC)));
+        return m[i];
+      }
+      T+=d;
     }
+    return scroller.scrollTop;
+  }
+  function rangePcm(t0,t1){
+    const sr=segments[0].sr, out=new Float32Array(Math.max(0,Math.round((t1-t0)*sr)));
+    let T=0;
+    for(const s of segments){
+      const d=segDur(s), a=Math.max(t0,T), b=Math.min(t1,T+d);
+      if(b>a){
+        const i0=Math.round((a-T)*sr), i1=Math.min(s.pcm.length,Math.round((b-T)*sr)), o=Math.round((a-t0)*sr);
+        out.set(s.pcm.subarray(i0,Math.min(i1,i0+out.length-o)),o);
+      }
+      T+=d;
+    }
+    return out;
+  }
+
+  // ---------- التشغيل ----------
+  let player=null;
+  function labels(){
+    btnListen.textContent=(player&&player.btn===btnListen)?'⏹ وقّف':'🎧 اسمع';
+    trimPlay.textContent=(player&&player.btn===trimPlay)?'⏹ وقّف':(sel?'▶ اسمع المحدد':'▶ اسمع من البداية');
+  }
+  function stopPlay(){
+    if(player){try{player.src.onended=null;player.src.stop()}catch(e){}player=null}
+    labels();if(trimOpen)drawWave();
+  }
+  async function playRange(t0,t1,btn){
+    stopPlay();
+    try{
+      ensureCtx();if(actx.state==='suspended')await actx.resume();
+      await ensureAll();
+      if(recorder)return;
+      const pcm=rangePcm(t0,t1);if(!pcm.length)return;
+      const buf=actx.createBuffer(1,pcm.length,segments[0].sr);buf.getChannelData(0).set(pcm);
+      const src=actx.createBufferSource();src.buffer=buf;src.connect(actx.destination);
+      player={src,from:t0,to:t1,at:actx.currentTime,btn};
+      src.onended=()=>{if(player&&player.src===src){player=null;labels();if(trimOpen)drawWave()}};
+      src.start();labels();
+      if(trimOpen)animate();
+    }catch(e){player=null;labels();say('ما قدرت أشغّل الصوت.')}
+  }
+  btnListen.onclick=()=>{
+    if(player&&player.btn===btnListen){stopPlay();return}
+    if(recorder||!insertAt)return;
+    const T=startOf(insertAt);
+    playRange(Math.max(0,T-LISTEN_TAIL),T,btnListen);
   };
+
+  // ---------- شريط القص ----------
+  let trimOpen=false, sel=null, peaks=null, drag=null;
+  async function openTrim(){
+    if(recorder||!segments.length)return;
+    say('جاري تجهيز الشريط...');
+    try{await ensureAll()}catch(e){say('ما قدرت أجهز الشريط.');return}
+    say('');recalc();
+    trimOpen=true;sel=null;peaks=null;
+    trimEl.classList.remove('hidden');live.style.display='none';
+    requestAnimationFrame(()=>{drawWave();labels()});
+  }
+  function closeTrim(){
+    if(!trimOpen)return;
+    trimOpen=false;sel=null;drag=null;
+    trimEl.classList.add('hidden');if(session)live.style.display='flex';
+  }
+  btnTrim.onclick=()=>{trimOpen?(stopPlay(),closeTrim()):openTrim()};
+  $('trimClose').onclick=()=>{stopPlay();closeTrim()};
+
+  function waveW(){return wave.clientWidth||300}
+  function buildPeaks(W){
+    const D=totalDur(), p=new Float32Array(W);if(!D)return p;
+    let T=0;
+    for(const s of segments){
+      const sr=s.sr, n=s.pcm.length, step=Math.max(1,Math.floor(n/(W*40)));
+      for(let i=0;i<n;i+=step){
+        const x=Math.min(W-1,Math.floor((T+i/sr)/D*W)), v=Math.abs(s.pcm[i]);
+        if(v>p[x])p[x]=v;
+      }
+      T+=n/sr;
+    }
+    let mx=0;for(const v of p)if(v>mx)mx=v;
+    if(mx>0)for(let i=0;i<W;i++)p[i]=Math.min(1,p[i]/mx);
+    return p;
+  }
+  function drawWave(){
+    if(!trimOpen)return;
+    const dpr=window.devicePixelRatio||1, W=waveW(), H=wave.clientHeight||90;
+    if(wave.width!==Math.round(W*dpr)||wave.height!==Math.round(H*dpr)){wave.width=Math.round(W*dpr);wave.height=Math.round(H*dpr);peaks=null}
+    if(!peaks||peaks.length!==W)peaks=buildPeaks(W);
+    const c=wave.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
+    c.clearRect(0,0,W,H);c.fillStyle='#141414';c.fillRect(0,0,W,H);
+    const D=totalDur()||1, X=t=>W-(t/D)*W;   // من اليمين لليسار (عربي)
+    if(sel){const a=X(sel[1]),b=X(sel[0]);c.fillStyle='rgba(255,59,48,.28)';c.fillRect(a,0,b-a,H)}
+    for(let x=0;x<W;x++){
+      const t=(x+.5)/W*D, h=Math.max(1,peaks[x]*(H/2-6));
+      const inSel=sel&&t>=sel[0]&&t<=sel[1];
+      c.fillStyle=inSel?'#ff6b61':'#7d7d7d';
+      c.fillRect(X(t)-0.5,H/2-h,1,h*2);
+    }
+    // حدود المقاطع
+    c.fillStyle='rgba(255,255,255,.18)';
+    let T=0;for(let i=0;i<segments.length-1;i++){T+=segDur(segments[i]);c.fillRect(X(T),0,1,H)}
+    // مكان التسجيل الجاي
+    const ti=startOf(insertAt);c.fillStyle='#1e6bff';c.fillRect(X(ti)-1,0,2,H);
+    if(sel){
+      c.fillStyle='#ff3b30';
+      for(const t of sel){const x=X(t);c.fillRect(x-1.5,0,3,H);c.beginPath();c.arc(x,H-8,7,0,Math.PI*2);c.fill()}
+    }
+    if(player&&actx){
+      const t=player.from+(actx.currentTime-player.at);
+      if(t<=player.to){c.fillStyle='#ffd60a';c.fillRect(X(t)-1,0,2,H)}
+    }
+    const D2=totalDur();
+    selInfo.textContent=sel?('المحدد: من '+fmtT(sel[0])+' إلى '+fmtT(sel[1])+'  ('+(sel[1]-sel[0]).toFixed(1)+' ث)  — الكل '+fmtT(D2))
+      :('الطول '+fmtT(D2)+' — اسحب بإصبعك على الجزء اللي بدك تحذفه، أو اضغط على نقطة لتسمع منها');
+    trimCut.disabled=!sel;
+  }
+  function animate(){if(player&&trimOpen){drawWave();requestAnimationFrame(animate)}}
+  function tAtX(clientX){
+    const r=wave.getBoundingClientRect(), D=totalDur();
+    return Math.max(0,Math.min(D,(r.right-clientX)/r.width*D));
+  }
+  wave.addEventListener('pointerdown',e=>{
+    if(!trimOpen)return;
+    wave.setPointerCapture&&wave.setPointerCapture(e.pointerId);
+    const t=tAtX(e.clientX), D=totalDur(), tol=16/waveW()*D;
+    if(sel&&Math.abs(t-sel[0])<=tol)drag={h:0,x0:e.clientX};
+    else if(sel&&Math.abs(t-sel[1])<=tol)drag={h:1,x0:e.clientX};
+    else drag={h:'new',a:t,x0:e.clientX};
+    e.preventDefault();
+  });
+  wave.addEventListener('pointermove',e=>{
+    if(!drag)return;
+    const t=tAtX(e.clientX);
+    if(drag.h==='new'){if(Math.abs(e.clientX-drag.x0)>6){sel=[Math.min(drag.a,t),Math.max(drag.a,t)];drag.moved=true}}
+    else{sel[drag.h]=t;if(sel[0]>sel[1]){sel=[sel[1],sel[0]];drag.h=1-drag.h}drag.moved=true}
+    labels();drawWave();
+  });
+  function endDrag(e){
+    if(!drag)return;
+    const d=drag;drag=null;
+    if(d.h==='new'&&!d.moved){sel=null;labels();drawWave();playRange(d.a,totalDur(),trimPlay);return}
+    if(sel&&sel[1]-sel[0]<0.15)sel=null;
+    labels();drawWave();
+  }
+  wave.addEventListener('pointerup',endDrag);
+  wave.addEventListener('pointercancel',endDrag);
+  // تعديل دقيق للحدود
+  document.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>{
+    if(!sel)return;
+    const [h,dv]=b.dataset.nudge.split(','),i=h==='s'?0:1,D=totalDur();
+    sel[i]=Math.max(0,Math.min(D,sel[i]+(+dv)));
+    if(sel[0]>sel[1])sel=[sel[1],sel[0]];
+    drawWave();
+  });
+  trimPlay.onclick=()=>{
+    if(player&&player.btn===trimPlay){stopPlay();return}
+    if(sel)playRange(Math.max(0,sel[0]-1),Math.min(totalDur(),sel[1]+1),trimPlay); // ثانية قبل وبعد للسياق
+    else playRange(0,totalDur(),trimPlay);
+  };
+  trimCut.onclick=()=>{
+    if(!sel||recorder)return;
+    stopPlay();
+    const [a,b]=sel, back=scrollAt(a);
+    const out=[];let T=0,ins=null;
+    for(const s of segments){
+      const d=segDur(s),s0=T,s1=T+d;
+      if(s1<=a){out.push(s)}
+      else if(s0>=b){if(ins===null)ins=out.length;out.push(s)}
+      else{
+        const sr=s.sr;
+        if(a>s0){const i1=Math.round((a-s0)*sr);out.push({pcm:s.pcm.subarray(0,i1),sr,dur:i1/sr*1000,scroll:s.scroll,marks:s.marks,moff:s.moff||0})}
+        if(ins===null)ins=out.length;
+        if(b<s1){const i0=Math.round((b-s0)*sr);out.push({pcm:s.pcm.subarray(i0),sr,dur:(s.pcm.length-i0)/sr*1000,scroll:s.scroll,marks:s.marks,moff:(s.moff||0)+i0/sr})}
+      }
+      T=s1;
+    }
+    if(ins===null)ins=out.length;
+    segments=out;insertAt=ins;
+    recStack=recStack.filter(s=>segments.indexOf(s)>=0);
+    recalc();
+    scroller.scrollTop=back;   // النص يرجع لمكان القص
+    closeTrim();
+    refreshPaused();
+    say('انحذف ('+(b-a).toFixed(1)+' ث). اضغط استئناف وسجّل مكانه من الخط الأزرق.');
+  };
+  btnEnd.onclick=()=>{
+    if(recorder)return;
+    stopPlay();
+    insertAt=segments.length;
+    scroller.scrollTop=scrollAt(Math.max(0,totalDur()-0.01));
+    say('التسجيل الجاي بيكمّل من آخر التسجيل.');setTimeout(()=>say(''),3000);
+    refreshPaused();
+  };
+  window.addEventListener('resize',()=>{if(trimOpen){peaks=null;drawWave()}});
 
   // يبدأ مقطع جديد
   function startSegment(){
-    chunks=[];
+    const myChunks=[], marks=[scroller.scrollTop];
     try{recorder=mime?new MediaRecorder(stream,{mimeType:mime,audioBitsPerSecond:128000}):new MediaRecorder(stream)}
     catch(e){recorder=new MediaRecorder(stream)}
     if(!mime)mime=recorder.mimeType||'audio/mp4';
-    segScroll=scroller.scrollTop;
-    const myChunks=chunks, startScroll=segScroll;
     recorder.ondataavailable=e=>{if(e.data&&e.data.size)myChunks.push(e.data)};
-    recorder._meta={chunks:myChunks,scroll:startScroll};
+    recorder._meta={chunks:myChunks,scroll:scroller.scrollTop,marks};
     recorder.start(1000);
     tStart=Date.now();
     tInt=setInterval(()=>timeEl.textContent=fmt(elapsed+Date.now()-tStart),250);
+    marksInt=setInterval(()=>marks.push(scroller.scrollTop),1000/MARKS_PER_SEC);
   }
-  // يقفل المقطع الحالي ويضيفه للقائمة
+  // يقفل المقطع الحالي ويحطه بمكانه
   function endSegment(){
     return new Promise(res=>{
       const r=recorder; if(!r){res();return}
       const meta=r._meta, dur=Date.now()-tStart;
-      clearInterval(tInt);tInt=null;
+      clearInterval(tInt);tInt=null;clearInterval(marksInt);marksInt=null;
       r.onstop=()=>{
         const blob=new Blob(meta.chunks,{type:(r.mimeType||mime).split(';')[0]});
-        if(blob.size) {segments.push({blob,dur,scroll:meta.scroll}); elapsed+=dur;}
+        if(blob.size){
+          const seg={blob,dur,scroll:meta.scroll,marks:meta.marks,moff:0};
+          segments.splice(insertAt,0,seg);insertAt++;recStack.push(seg);elapsed+=dur;
+        }
         timeEl.textContent=fmt(elapsed);
         res();
       };
@@ -295,16 +515,12 @@
     if(!txt){say('الصق السكريبت أولاً.');return}
     if(!window.isSecureContext){say('الميكروفون يحتاج رابط HTTPS.');return}
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){say('هذا المتصفح لا يدعم التسجيل. استعمل Safari محدّث.');return}
-    try{
-      const AC=window.AudioContext||window.webkitAudioContext;
-      if(AC&&!actx)actx=new AC();
-      if(actx&&actx.state==='suspended')actx.resume();
-    }catch(e){}
+    try{ensureCtx();if(actx.state==='suspended')actx.resume()}catch(e){}
     try{
       stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false});
     }catch(e){say('لم يُسمح باستخدام الميكروفون: '+(e.name||e));return}
     mime=pickMime();
-    segments=[];elapsed=0;session=true;
+    segments=[];recStack=[];insertAt=0;elapsed=0;session=true;
     textEl.textContent=txt;
     scroller.scrollTop=0;
     dot.className='rec';
@@ -325,73 +541,67 @@
       await endSegment();
       dot.className='pause';btnPause.textContent='▶ استئناف';
     }else{
-      stopListen();
+      stopPlay();closeTrim();say('');
       startSegment();setScroll(true);
       dot.className='rec';btnPause.textContent='⏸ إيقاف مؤقت';
     }
-    refreshUndo();
+    refreshPaused();
     busy=false;
   };
 
   btnUndo.onclick=()=>{
-    if(recorder||!segments.length)return;
-    stopListen();
-    const seg=segments.pop();
-    elapsed=Math.max(0,elapsed-seg.dur);
-    timeEl.textContent=fmt(elapsed);
+    if(recorder||!recStack.length)return;
+    stopPlay();
+    const seg=recStack.pop(), i=segments.indexOf(seg);
+    if(i>=0){segments.splice(i,1);if(i<insertAt)insertAt--}
+    recalc();
     scroller.scrollTop=seg.scroll;   // يرجع النص لبداية المقطع المحذوف
+    if(trimOpen){peaks=null;sel=null;if(!segments.length)closeTrim();else drawWave()}
     say('انحذف آخر مقطع. اضغط استئناف وأعد القراءة من الخط الأزرق.');
     setTimeout(()=>say(''),3000);
-    refreshUndo();
+    refreshPaused();
   };
 
   btnStop.onclick=async()=>{
     if(!session||busy)return;
     busy=true;
     setScroll(false);
-    stopListen();
+    stopPlay();closeTrim();
     if(recorder)await endSegment();
     session=false;
     if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
     keepAwake(false);
     dot.className='';
     showMode(false);
-    const segs=segments;segments=[];
+    const segs=segments;segments=[];recStack=[];insertAt=0;
     busy=false;
     if(!segs.length){say('ما في تسجيل محفوظ.');return}
     say('جاري تجهيز ملف MP3...');
     try{
-      const {pcm,sr}=await decodeAll(segs);
+      const {pcm,sr}=await mergeAll(segs);
+      const ms=pcm.length/sr*1000;
       let out;
       try{ out=await encodeMp3(pcm,sr); }
       catch(e){ out=encodeWav(pcm,sr); say('ما قدرت أعمل MP3، جهزته WAV.'); }
       if(out.type==='audio/mpeg')say('');
-      addRecording(out,elapsed,out.type);
+      addRecording(out,ms,out.type);
     }catch(e){
       say('ما قدرت أدمج المقاطع، نزّلتها لك كل مقطع لحاله.');
-      segs.forEach(s=>addRecording(s.blob,s.dur,mime));
+      segs.filter(s=>s.blob&&!s.moff).forEach(s=>addRecording(s.blob,s.dur,mime));
     }
   };
 
-  // فك كل المقاطع ودمجها في صوت واحد
-  async function decodeAll(segs){
-    const AC=window.AudioContext||window.webkitAudioContext;
-    if(!actx)actx=new AC();
-    const bufs=[];
-    for(const s of segs){
-      const ab=await s.blob.arrayBuffer();
-      const b=await new Promise((ok,bad)=>{const p=actx.decodeAudioData(ab,ok,bad);if(p&&p.catch)p.catch(bad)});
-      bufs.push(b);
-    }
-    const sr=bufs[0].sampleRate;
-    const total=bufs.reduce((n,b)=>n+b.length,0);
-    const pcm=new Float32Array(total);let off=0;
-    for(const b of bufs){
-      const ch0=b.getChannelData(0);
-      if(b.numberOfChannels>1){const ch1=b.getChannelData(1);for(let i=0;i<ch0.length;i++)pcm[off+i]=(ch0[i]+ch1[i])/2}
-      else pcm.set(ch0,off);
-      off+=b.length;
-    }
+  // دمج كل المقاطع بالترتيب في صوت واحد (مع تنعيم بسيط عند الوصلات)
+  async function mergeAll(segs){
+    for(const s of segs)await getPcm(s);
+    const sr=segs[0].sr, total=segs.reduce((n,s)=>n+s.pcm.length,0);
+    const pcm=new Float32Array(total), F=Math.round(sr*0.006);let off=0;
+    segs.forEach((s,k)=>{
+      pcm.set(s.pcm,off);const n=s.pcm.length;
+      if(k>0)for(let i=0;i<F&&i<n;i++)pcm[off+i]*=i/F;
+      if(k<segs.length-1)for(let i=0;i<F&&i<n;i++)pcm[off+n-1-i]*=i/F;
+      off+=n;
+    });
     return {pcm,sr};
   }
   function toInt16(pcm){
@@ -425,7 +635,6 @@
     new Int16Array(buf,44).set(s16);
     return new Blob([buf],{type:'audio/wav'});
   }
-
   let count=0;
   function addRecording(blob,dur,type){
     count++;
