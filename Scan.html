@@ -9,6 +9,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+  <!-- قارئ باركود + QR للآيفون وللمتصفحات اللي ما فيها BarcodeDetector -->
+  <script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.5/dist/iife/ponyfill.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap');
     body { font-family: 'Tajawal', sans-serif; background: #0b1220; color: #f8fafc; margin: 0; -webkit-tap-highlight-color: transparent; padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -71,7 +73,7 @@
     </div>
 
     <div class="flex gap-2 mb-2">
-      <input id="manualInp" class="fld" inputmode="numeric" placeholder="أو اكتب الرقم يدوياً" />
+      <input id="manualInp" class="fld" placeholder="امسح بالفرد أو اكتب الرقم يدوياً" autocomplete="off" />
       <button id="manualBtn" class="btn bg-indigo-600 text-white">إضافة</button>
     </div>
 
@@ -80,6 +82,8 @@
         <div class="flex gap-2"><button id="retryErrBtn" class="text-xs font-black bg-slate-700 rounded-lg px-2 py-1">إعادة المحاولة</button><button id="clearErrBtn" class="text-xs font-black bg-slate-700 rounded-lg px-2 py-1">إخفاء</button></div></div>
       <div id="errList"></div>
     </div>
+
+    <div class="text-[11px] font-bold text-slate-400 text-center mb-2">الكاميرا بتقرأ باركود و QR · ماسح الفرد بيشتغل مباشرة بدون ما تضغط على أي خانة</div>
 
     <div class="rounded-xl bg-slate-900/60 border border-slate-800">
       <div class="flex items-center justify-between px-3 py-2"><b class="text-sm">آخر عمليات المسح</b><button id="newSessionBtn" class="text-xs font-black bg-slate-700 rounded-lg px-2 py-1">جلسة جديدة</button></div>
@@ -108,7 +112,9 @@
     var cfg = { carriers: DEFAULT_CFG.carriers.slice(), employees: DEFAULT_CFG.employees.slice() };
     var inFlight = false, inFlightAt = 0, lastSyncOk = 0, netOk = true;
     var stream = null, track = null, detector = null, scanning = false, torchOn = false, busyDetect = false;
-    var audioCtx = null, renderQueued = false, syncTimer = null;
+    var audioCtx = null, renderQueued = false, syncTimer = null, detErrors = 0;
+    /* كل أنواع الباركود اللي ممكن تكون على الملصقات + QR */
+    var FORMATS = ['qr_code', 'code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'codabar', 'data_matrix'];
 
     function $(id) { return document.getElementById(id); }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -227,17 +233,25 @@
       try { await v.play(); } catch (e) {}
       track = stream.getVideoTracks()[0];
       try { var caps = track.getCapabilities ? track.getCapabilities() : {}; if (caps.torch) $('torchBtn').classList.remove('hidden'); } catch (e) {}
-      detector = null;
-      if ('BarcodeDetector' in window) {
-        try {
-          var f = await BarcodeDetector.getSupportedFormats();
-          if (f.indexOf('qr_code') !== -1) detector = new BarcodeDetector({ formats: f.indexOf('code_128') !== -1 ? ['qr_code', 'code_128'] : ['qr_code'] });
-        } catch (e) { detector = null; }
-      }
+      detector = await makeDetector(); detErrors = 0;
       scanning = true;
       $('camMsg').classList.add('hidden');
       $('startBtn').textContent = '■ أوقف'; $('startBtn').className = 'btn flex-1 bg-rose-600 text-white';
       loop();
+    }
+    /* قارئ الكاميرا: الأصلي بالمتصفح (أندرويد) إذا بيقرأ باركود و QR، وإلا القارئ البديل (آيفون) — و jsQR آخر حل */
+    async function makeDetector() {
+      if ('BarcodeDetector' in window) {
+        try {
+          var f = await BarcodeDetector.getSupportedFormats();
+          var use = FORMATS.filter(function (x) { return f.indexOf(x) !== -1; });
+          if (use.indexOf('qr_code') !== -1 && use.indexOf('code_128') !== -1) return new BarcodeDetector({ formats: use });
+        } catch (e) {}
+      }
+      try {
+        if (window.BarcodeDetectionAPI && BarcodeDetectionAPI.BarcodeDetector) return new BarcodeDetectionAPI.BarcodeDetector({ formats: FORMATS });
+      } catch (e) {}
+      return null;
     }
     function stopCam() {
       scanning = false;
@@ -255,9 +269,9 @@
       busyDetect = true;
       if (detector) {
         detector.detect(v).then(function (codes) {
-          busyDetect = false;
+          busyDetect = false; detErrors = 0;
           (codes || []).forEach(function (c) { onScan(c.rawValue); });
-        }).catch(function () { busyDetect = false; });
+        }).catch(function () { busyDetect = false; if (++detErrors > 5) detector = null; }); // القارئ فشل (مثلاً ما تحمّل) ← نرجع لـ jsQR
         return;
       }
       try {
@@ -420,6 +434,18 @@
         queue = queue.filter(function (it) { return it.state === 'pending' || it.state === 'sending'; });
         rebuildSeen(); persist(); render();
       };
+
+      /* ماسح الفرد (بيكتب الكود بسرعة وبعدين Enter) — بيشتغل بدون ما تضغط على أي خانة */
+      var kb = { buf: '', last: 0 };
+      document.addEventListener('keydown', function (e) {
+        var t = e.target, tag = (t && t.tagName) || '';
+        if (t && (t.id === 'manualInp' || t.id === 'userInp' || t.id === 'reasonOther' || tag === 'SELECT' || tag === 'TEXTAREA')) return;
+        var now = Date.now();
+        if (now - kb.last > 120) kb.buf = '';
+        kb.last = now;
+        if (e.key === 'Enter') { if (kb.buf.length >= 3) { e.preventDefault(); onScan(kb.buf, true); } kb.buf = ''; return; }
+        if (e.key && e.key.length === 1) kb.buf += e.key;
+      });
 
       setInterval(function () { sync(); renderSoon(); }, 2500);
       window.addEventListener('online', function () { sync(true); });
