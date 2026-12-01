@@ -38,6 +38,8 @@
   #wave{width:100%;height:110px;display:block;touch-action:none;cursor:grab}
   #shint{font-size:12px;text-align:center;color:var(--muted);min-height:16px;padding:0 10px}
   #shint.warn{color:#ffd60a}
+  #strip .times{position:relative;align-items:center}
+  #btnSil{position:absolute;left:10px;top:50%;transform:translateY(-50%);flex:none;padding:6px 10px;font-size:13px;border-radius:999px;background:#3a2a00;color:#ffd60a}
   /* controls */
   .bar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);align-items:center;background:#0a0a0a}
   button{flex:1;min-width:0;border:0;border-radius:12px;padding:14px 8px;font-size:16px;font-weight:700;font-family:inherit;color:#fff;background:#262626;white-space:nowrap}
@@ -83,7 +85,7 @@
 
 <!-- شريط الصوت (ثابت، زي تطبيق المذكرات الصوتية بالآيفون) -->
 <section id="strip">
-  <div class="times"><span id="phT">00:00.0</span><span class="tot">/ <span id="totT">00:00.0</span></span></div>
+  <div class="times"><span id="phT">00:00.0</span><span class="tot">/ <span id="totT">00:00.0</span></span><button id="btnSil" class="hidden">🔇 احذف السكتات</button></div>
   <canvas id="wave"></canvas>
   <div id="shint"></div>
 </section>
@@ -96,6 +98,8 @@
   <button id="btnPlay" class="hidden" style="background:#1d5a34">▶ اسمع</button>
   <button id="btnRec" class="hidden danger">⏸ إيقاف</button>
   <button id="btnStop" class="hidden primary">■ إنهاء</button>
+  <button id="btnSilCancel" class="hidden">✕ إلغاء</button>
+  <button id="btnSilDel" class="hidden danger">🗑 احذف السكتات</button>
 </div>
 
 <script src="assets/lame.min.js"></script>
@@ -168,6 +172,8 @@
   let playhead=0;         // مكان الخط الأزرق بالثواني
   let recStart=0, liveCols=[], marksInt=null, curMarks=null, curScroll=0;
   let player=null, busy=false, drag=null;
+  let silMode=false, sils=[];   // وضع حذف السكتات
+  const btnSil=$('btnSil'), btnSilDel=$('btnSilDel'), btnSilCancel=$('btnSilCancel');
 
   function pickMime(){
     const c=['audio/mp4','audio/mp4;codecs=mp4a.40.2','audio/aac','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
@@ -238,11 +244,15 @@
     const c=wave.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
     c.fillStyle='#0a0a0a';c.fillRect(0,0,W,H);
     const total=totalDur(), ph=recorder?total+liveDur():playhead;
-    const cx=W/2, bw=PPS/CPS, X=t=>cx+(ph-t)*PPS;   // من اليمين لليسار: القديم عاليمين
-    const tMin=Math.max(0,ph-cx/PPS-1), tMax=ph+cx/PPS+1;
+    const cx=W/2;
+    // بوضع السكتات: كل التسجيل بيبين على عرض الشاشة
+    const pps=silMode?Math.min(PPS,(W-24)/Math.max(total,0.1)):PPS;
+    const bw=pps/CPS, X=silMode?(t=>W-12-t*pps):(t=>cx+(ph-t)*PPS);   // من اليمين لليسار: القديم عاليمين
+    const tMin=silMode?0:Math.max(0,ph-cx/PPS-1), tMax=silMode?total:ph+cx/PPS+1;
     // مسطرة الوقت
     c.fillStyle='#4a4a4a';c.font='11px -apple-system,sans-serif';c.textAlign='center';
-    for(let s=Math.ceil(tMin);s<=tMax;s++){
+    const step=silMode&&pps<12?5:1;
+    for(let s=Math.ceil(tMin/step)*step;s<=tMax;s+=step){
       const x=X(s);c.fillRect(x,0,1,s%5===0?9:4);
       if(s%5===0){c.fillStyle='#777';c.fillText(fmtS(s),x,21);c.fillStyle='#4a4a4a'}
     }
@@ -251,8 +261,17 @@
     const c0=Math.max(0,Math.floor(tMin*CPS)), c1=Math.min(P.length,Math.ceil(tMax*CPS));
     for(let i=c0;i<c1;i++){
       const t=i/CPS, x=X(t), h=Math.max(1.2,lvl(P[i])*maxh);
-      c.fillStyle=t<ph-1e-6?'#e9e9e9':'#4b4b4b';
-      c.fillRect(x-bw+0.6,mid-h,bw-1.2,h*2);
+      c.fillStyle=silMode?'#cfcfcf':(t<ph-1e-6?'#e9e9e9':'#4b4b4b');
+      if(bw>=2)c.fillRect(x-bw+0.6,mid-h,bw-1.2,h*2);else c.fillRect(x-bw,mid-h,Math.max(1,bw),h*2);
+    }
+    if(silMode){
+      for(const r of sils){
+        const xa=X(r.b), xb=X(r.a);
+        c.fillStyle=r.on?'rgba(255,69,58,.38)':'rgba(255,255,255,.07)';c.fillRect(xa,26,Math.max(2,xb-xa),H-26);
+        c.fillStyle=r.on?'#ff453a':'#666';c.fillRect(xa,26,Math.max(2,xb-xa),3);
+      }
+      phT.textContent=fmtT(total);totT.textContent=fmtT(total);
+      return;
     }
     if(recorder){
       for(let i=0;i<liveCols.length;i++){
@@ -299,6 +318,16 @@
     btnPlay.textContent=player?'⏹ وقّف':'▶ اسمع';
     btnUndo.disabled=rec||!undoStack.length;
     btnStop.disabled=busy;
+    btnSil.classList.toggle('hidden',!(session&&!rec&&segments.length&&!silMode));
+    [btnUndo,btnPlay,btnRec,btnStop].forEach(b=>b.classList.toggle('hidden',!session||silMode));
+    [btnSilDel,btnSilCancel].forEach(b=>b.classList.toggle('hidden',!silMode));
+    if(silMode){
+      const on=sils.filter(z=>z.on), sec=on.reduce((n,z)=>n+z.b-z.a,0);
+      btnSilDel.textContent='🗑 احذف ('+on.length+') — '+sec.toFixed(1)+' ث';
+      btnSilDel.disabled=!on.length;
+      shint.textContent=sils.length?'الأحمر رح ينحذف. اضغط على أي سكتة لتلغيها أو ترجّعها':'ما لقيت سكتات طويلة';shint.className='warn';
+      return;
+    }
     if(rec){shint.textContent='عم نسجّل…';shint.className=''}
     else if(!segments.length){shint.textContent='';shint.className=''}
     else if(atEnd()){shint.textContent='اسحب الشريط لليسار لترجع لورا، واسمع وين وصلت';shint.className=''}
@@ -337,6 +366,14 @@
 
   // ---------- سحب الشريط ----------
   wave.addEventListener('pointerdown',e=>{
+    if(silMode){
+      const r=wave.getBoundingClientRect(), W=r.width, total=totalDur();
+      const pps=Math.min(PPS,(W-24)/Math.max(total,0.1)), t=(W-12-(e.clientX-r.left))/pps, tol=8/pps;
+      let best=null,bd=1e9;
+      for(const z of sils){const d=t<z.a?z.a-t:(t>z.b?t-z.b:0);if(d<bd){bd=d;best=z}}
+      if(best&&bd<=tol){best.on=!best.on;refresh()}
+      e.preventDefault();return;
+    }
     if(!session||recorder||!segments.length)return;
     stopPlay();
     wave.setPointerCapture&&wave.setPointerCapture(e.pointerId);
@@ -352,6 +389,65 @@
   function endDrag(){if(!drag)return;drag=null;wave.style.cursor='grab';if(playhead>totalDur()-0.15)playhead=totalDur();refresh()}
   wave.addEventListener('pointerup',endDrag);
   wave.addEventListener('pointercancel',endDrag);
+
+  // ---------- حذف السكتات ----------
+  const SIL_MIN=0.6, SIL_PAD=0.15;
+  async function detectSilences(){
+    await ensureAll();
+    const Wn=0.05, wins=[];let T=0;
+    for(const s of segments){
+      const per=Math.max(1,Math.round(s.sr*Wn));
+      for(let i=0;i<s.pcm.length;i+=per){
+        const e=Math.min(s.pcm.length,i+per);let sum=0,n=0;
+        for(let k=i;k<e;k+=2){sum+=s.pcm[k]*s.pcm[k];n++}
+        wins.push({t:T+i/s.sr,d:(e-i)/s.sr,v:Math.sqrt(sum/Math.max(1,n))});
+      }
+      T+=segDur(s);
+    }
+    if(!wins.length)return [];
+    const sorted=wins.map(w=>w.v).sort((a,b)=>a-b);
+    const lo=sorted[Math.floor(sorted.length*0.05)], hi=sorted[Math.min(sorted.length-1,Math.floor(sorted.length*0.95))];
+    const thr=Math.max(0.003,lo+(hi-lo)*0.1);
+    const total=totalDur(), out=[];let st=null,en=0;
+    const close=()=>{if(st===null)return;
+      if(en-st>=SIL_MIN){const a=st+(st>0.01?SIL_PAD:0), b=en-(en<total-0.01?SIL_PAD:0);if(b-a>=0.25)out.push({a,b,on:true})}
+      st=null};
+    for(const w of wins){if(w.v<thr){if(st===null)st=w.t;en=w.t+w.d}else close()}
+    close();
+    return out;
+  }
+  function cutRange(a,b){
+    const out=[];let T=0;
+    for(const s of segments){
+      const d=segDur(s),s0=T,s1=T+d;
+      if(s1<=a||s0>=b)out.push(s);
+      else{
+        const sr=s.sr;
+        if(a>s0){const i1=Math.round((a-s0)*sr);if(i1>0)out.push({pcm:s.pcm.subarray(0,i1),sr,scroll:s.scroll,marks:s.marks,moff:s.moff||0})}
+        if(b<s1){const i0=Math.round((b-s0)*sr);if(i0<s.pcm.length)out.push({pcm:s.pcm.subarray(i0),sr,scroll:s.scroll,marks:s.marks,moff:(s.moff||0)+i0/sr})}
+      }
+      T=s1;
+    }
+    segments=out;ver++;
+  }
+  btnSil.onclick=async()=>{
+    if(recorder||busy||!segments.length)return;
+    stopPlay();busy=true;say('عم ندوّر عالسكتات...');
+    try{sils=await detectSilences();silMode=true;say(sils.length?'':'ما لقيت سكتات طويلة.',2500)}
+    catch(e){say('ما قدرت أفحص السكتات.',3000)}
+    busy=false;refresh();
+  };
+  btnSilCancel.onclick=()=>{silMode=false;sils=[];refresh()};
+  btnSilDel.onclick=()=>{
+    const on=sils.filter(z=>z.on).sort((x,y)=>y.a-x.a);
+    if(!on.length)return;
+    snapshot();
+    const sec=on.reduce((n,z)=>n+z.b-z.a,0);
+    for(const z of on)cutRange(z.a,z.b);   // من الآخر للأول
+    silMode=false;sils=[];playhead=totalDur();
+    say('✔ انحذف '+on.length+' سكتات ('+sec.toFixed(1)+' ث). إذا بدك ترجعهن: ↶ تراجع',3500);
+    refresh();
+  };
 
   // ---------- التسجيل ----------
   function snapshot(){undoStack.push({segs:segments.slice(),scroll:scroller.scrollTop})}
@@ -406,6 +502,7 @@
     fsCtl.classList.toggle('hidden',!rec);
     btnStart.classList.toggle('hidden',rec);
     [btnUndo,btnPlay,btnRec,btnStop].forEach(b=>b.classList.toggle('hidden',!rec));
+    silMode=false;sils=[];[btnSilDel,btnSilCancel,btnSil].forEach(b=>b.classList.add('hidden'));
     list.style.display=rec?'none':'flex';
   }
 
@@ -471,7 +568,7 @@
   btnStop.onclick=async()=>{
     if(!session||busy)return;
     busy=true;
-    stopPlay();
+    stopPlay();silMode=false;
     if(recorder)await endSegment();
     session=false;
     if(micSrc){try{micSrc.disconnect()}catch(e){}micSrc=null}
