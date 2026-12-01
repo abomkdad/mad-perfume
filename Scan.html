@@ -36,20 +36,15 @@
 <body>
   <div class="max-w-lg mx-auto px-3 pt-3 pb-10">
     <div class="flex items-center justify-between mb-2">
-      <div><div class="text-[10px] font-black text-indigo-400 tracking-widest">MAD PRINT</div><div class="text-lg font-black">مسح سريع</div></div>
+      <div><div class="text-[10px] font-black text-indigo-400 tracking-widest">MAD PRINT</div><div class="text-lg font-black" id="pageTitle">مسح سريع</div></div>
       <div id="net" class="text-xs font-black text-slate-400 text-left"></div>
     </div>
 
     <div class="flex gap-2 mb-2" id="ops"></div>
-    <div class="grid grid-cols-2 gap-2 mb-2">
+    <div class="grid grid-cols-2 gap-2 mb-2" id="cfgGrid">
       <select id="carrierSel" class="fld"></select>
       <input id="userInp" class="fld" list="empList" placeholder="اسمك (الموظف/المندوب)" autocomplete="off" />
       <datalist id="empList"></datalist>
-    </div>
-
-    <div id="reasonWrap" class="hidden mb-2">
-      <select id="reasonSel" class="fld"></select>
-      <input id="reasonOther" class="fld mt-2 hidden" placeholder="اكتب سبب الإرجاع هنا" autocomplete="off" />
     </div>
 
     <div id="camWrap" class="mb-2">
@@ -100,10 +95,9 @@
     var Q_KEY = 'mad_scan_queue_v1', S_KEY = 'mad_scan_settings_v1', CFG_KEY = 'mad_scan_cfg_v1';
     var BATCH = 25, COOLDOWN_MS = 2500, MAX_KEEP = 3000;
     var OPS = [{ key: 'PICKUP', label: 'استلام شركة التوصيل' }, { key: 'RETURN', label: 'إرجاع للمخزن' }];
-    /* نفس أسباب الإرجاع اللي بشباك «تسجيل الرواجع» بالنظام */
-    var REASONS = ['العميل لا يرد على الهاتف', 'رفض الاستلام / غيّر رأيه', 'العنوان خاطئ أو غير مكتمل', 'تأخير في التوصيل', 'OTHER'];
     var queue = [], seen = {}, recentCodes = {};
-    var settings = { op: 'PICKUP', carrier: '', user: '', reason: '', reasonOther: '' };
+    var settings = { op: 'PICKUP', carrier: '', user: '' };
+    var retOnly = false; // مفتوحة من زر «الرواجع» بالنظام: بس مسح وخلص
     // قائمة احتياطية داخل الصفحة: المنسدلة ما بتكون فاضية أبداً حتى لو السيرفر بطيء أو النت مقطوع
     var DEFAULT_CFG = {
       carriers: ['Hi Express', 'DriveX', 'Areen', 'Marwa', 'Lama', 'Aiat', 'Saeed', 'Manual'],
@@ -123,7 +117,6 @@
     function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
     function hhmmss(t) { var d = new Date(t); return isNaN(d) ? '' : d.toLocaleTimeString('en-GB'); }
     function opLabel(k) { for (var i = 0; i < OPS.length; i++) if (OPS[i].key === k) return OPS[i].label; return k; }
-    function currentReason() { return settings.reason === 'OTHER' ? String(settings.reasonOther || '').trim() : String(settings.reason || '').trim(); }
 
     /* ---------- الاتصال بالنظام (POST نصي بسيط — بدون انتظار من شاشة المسح) ---------- */
     async function post(body, timeoutMs) {
@@ -162,9 +155,9 @@
     }
 
     function currentCheck() {
-      if (settings.op === 'PICKUP' && !settings.carrier) return 'اختار شركة التوصيل فوق';
+      if (settings.op === 'RETURN') return ''; // الإرجاع: بدون موظف وبدون شركة — الشركة بتنعرف من الطلب نفسه
+      if (!settings.carrier) return 'اختار شركة التوصيل فوق';
       if (!settings.user) return 'اكتب اسمك فوق';
-      if (settings.op === 'RETURN' && !currentReason()) return 'اختار سبب الإرجاع فوق';
       return '';
     }
 
@@ -177,8 +170,7 @@
       var why = currentCheck(); if (why) { feedback('bad', why); return; }
       var key = settings.op + '|' + code.toUpperCase();
       if (seen[key]) { feedback('dup', code); return; }
-      var it = { id: uid(), code: code, op: settings.op, carrier: settings.op === 'PICKUP' ? settings.carrier : '', user: settings.user,
-                 reason: settings.op === 'RETURN' ? currentReason() : '',
+      var it = { id: uid(), code: code, op: settings.op, carrier: settings.op === 'PICKUP' ? settings.carrier : '', user: settings.op === 'PICKUP' ? settings.user : '',
                  at: new Date().toISOString(), state: 'pending', tries: 0, next: 0 };
       queue.push(it); seen[key] = it.id; persist();   // محفوظ على الجهاز قبل الـ ✓
       feedback('ok', code);
@@ -309,13 +301,13 @@
       inFlight = true; inFlightAt = now;
       batch.forEach(function (it) { it.state = 'sending'; });
       persist(); renderSoon();
-      var payload = batch.map(function (it) { return { id: it.id, code: it.code, op: it.op, carrier: it.carrier, user: it.user, reason: it.reason || '', at: it.at }; });
+      var payload = batch.map(function (it) { return { id: it.id, code: it.code, op: it.op, carrier: it.carrier, user: it.user, at: it.at }; });
       try {
         var res = await post({ action: 'scan_batch', items: payload }, 90000);
         var map = {}; (res || []).forEach(function (r) { map[r.id] = r; });
         batch.forEach(function (it) {
           var r = map[it.id];
-          if (r && r.ok) { it.state = 'synced'; it.result = r.result; it.order_id = r.order_id; it.status = r.status; it.error = ''; }
+          if (r && r.ok) { it.state = 'synced'; it.result = r.result; it.order_id = r.order_id; it.status = r.status; it.carrierName = r.carrier || ''; it.error = ''; }
           else if (r && !r.retry) { it.state = 'error'; it.error = r.error || 'خطأ'; it.order_id = r.order_id || ''; }
           else backoff(it, r ? r.error : 'ما رجع رد');
         });
@@ -356,7 +348,7 @@
           : it.state === 'pending' ? '<span class="text-amber-300">⏳ بانتظار</span>'
           : it.state === 'dismissed' ? '<span class="text-slate-500">مخفي</span>'
           : '<span class="text-rose-400">✕ خطأ</span>';
-        return '<div class="row"><span>' + esc(it.code) + ' <span class="text-slate-500 text-xs">' + hhmmss(it.at) + ' · ' + esc(opLabel(it.op)) + (it.reason ? ' · ' + esc(it.reason) : '') + '</span></span>' + st + '</div>';
+        return '<div class="row"><span>' + esc(it.code) + ' <span class="text-slate-500 text-xs">' + hhmmss(it.at) + ' · ' + esc(opLabel(it.op)) + (it.carrierName ? ' · ' + esc(it.carrierName) : '') + '</span></span>' + st + '</div>';
       }).join('') || '<div class="row text-slate-500">لسا ما في مسح</div>';
     }
 
@@ -374,11 +366,9 @@
       $('empList').innerHTML = cfg.employees.map(function (e) { return '<option value="' + esc(e) + '"></option>'; }).join('');
       $('userInp').value = settings.user || '';
       var isRet = settings.op === 'RETURN';
-      $('reasonWrap').classList.toggle('hidden', !isRet);
-      $('reasonSel').innerHTML = '<option value="">— سبب الإرجاع —</option>' + REASONS.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r === 'OTHER' ? 'سبب آخر…' : r) + '</option>'; }).join('');
-      $('reasonSel').value = settings.reason || '';
-      $('reasonOther').classList.toggle('hidden', settings.reason !== 'OTHER');
-      $('reasonOther').value = settings.reasonOther || '';
+      $('cfgGrid').classList.toggle('hidden', isRet);          // الإرجاع ما بيحتاج شركة ولا اسم
+      $('ops').classList.toggle('hidden', retOnly);
+      $('pageTitle').textContent = retOnly ? 'مسح الرواجع' : 'مسح سريع';
     }
 
     async function loadConfig() {
@@ -404,6 +394,7 @@
       try {
         var qop = String(new URLSearchParams(location.search).get('op') || '').toUpperCase();
         if (qop === 'RETURN' || qop === 'PICKUP') { settings.op = qop; save(S_KEY, settings); }
+        retOnly = qop === 'RETURN';
       } catch (e) {}
       var savedCfg = load(CFG_KEY, null);
       if (savedCfg && savedCfg.carriers && savedCfg.carriers.length) cfg = savedCfg;
@@ -412,12 +403,6 @@
 
       $('carrierSel').onchange = function () { settings.carrier = this.value; save(S_KEY, settings); };
       $('userInp').oninput = function () { settings.user = this.value.trim(); save(S_KEY, settings); };
-      $('reasonSel').onchange = function () {
-        settings.reason = this.value; save(S_KEY, settings);
-        $('reasonOther').classList.toggle('hidden', settings.reason !== 'OTHER');
-        if (settings.reason === 'OTHER') $('reasonOther').focus();
-      };
-      $('reasonOther').oninput = function () { settings.reasonOther = this.value; save(S_KEY, settings); };
       $('startBtn').onclick = function () { if (scanning) stopCam(); else startCam(); };
       $('torchBtn').onclick = toggleTorch;
       $('syncBtn').onclick = function () { sync(true); };
@@ -439,7 +424,7 @@
       var kb = { buf: '', last: 0 };
       document.addEventListener('keydown', function (e) {
         var t = e.target, tag = (t && t.tagName) || '';
-        if (t && (t.id === 'manualInp' || t.id === 'userInp' || t.id === 'reasonOther' || tag === 'SELECT' || tag === 'TEXTAREA')) return;
+        if (t && (t.id === 'manualInp' || t.id === 'userInp' || tag === 'SELECT' || tag === 'TEXTAREA')) return;
         var now = Date.now();
         if (now - kb.last > 120) kb.buf = '';
         kb.last = now;
@@ -450,10 +435,11 @@
       setInterval(function () { sync(); renderSoon(); }, 2500);
       window.addEventListener('online', function () { sync(true); });
       document.addEventListener('visibilitychange', function () {
-        if (!document.hidden) sync(true);
+        if (!document.hidden) { sync(true); if (retOnly && !scanning) startCam(); }
         else if (scanning) stopCam(); // بيوفر بطارية لما تطلع من الصفحة
       });
       if (queue.some(function (it) { return it.state === 'pending'; })) scheduleSync(300);
+      if (retOnly) startCam(); // الرواجع: الكاميرا بتفتح لحالها — بس امسح
     }
 
     init();
