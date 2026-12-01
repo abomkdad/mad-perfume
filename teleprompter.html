@@ -53,12 +53,13 @@
   #trim{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:#0c0c0c}
   #trim .thead{display:flex;align-items:center;justify-content:space-between;font-size:14px}
   #trim .thead button{flex:0 0 40px;padding:6px 0;font-size:16px}
-  #wave{width:100%;height:96px;border-radius:10px;touch-action:none;display:block;cursor:pointer}
+  #wave{width:100%;height:120px;border-radius:10px;touch-action:none;display:block;cursor:pointer}
   #selInfo{font-size:12px;color:var(--muted);min-height:16px;font-variant-numeric:tabular-nums}
   #trim .nudge{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
   #trim .nudge button{flex:1;padding:8px 0;font-size:13px}
   #trim .tacts{display:flex;gap:8px}
   #trim .tacts button{padding:12px 6px;font-size:15px}
+  #trim .hint{font-size:12px;color:#ffd60a;text-align:center}
   #segs{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:#0c0c0c;max-height:48vh}
   #segs .thead{display:flex;align-items:center;justify-content:space-between;font-size:14px;gap:8px}
   #segs .thead button{flex:0 0 40px;padding:6px 0;font-size:16px}
@@ -105,6 +106,7 @@
 <!-- شريط القص -->
 <section id="trim" class="hidden">
   <div class="thead"><b>✂ قص مقطع وتسجيله من جديد</b><button id="trimClose">✕</button></div>
+  <div class="hint">اضغط على أي مقطع بالشريط ليتحدد، وبعدين اسحب المقبض الأصفر من اليمين (البداية) أو من اليسار (النهاية)</div>
   <canvas id="wave"></canvas>
   <div id="selInfo"></div>
   <div class="nudge">
@@ -113,6 +115,7 @@
   </div>
   <div class="tacts">
     <button id="trimPlay">▶ اسمع من البداية</button>
+    <button id="trimDel" disabled style="background:#5a1d1d">🗑 احذف بس</button>
     <button id="trimCut" class="danger" disabled>✂ احذف وسجّل مكانه</button>
   </div>
 </section>
@@ -353,14 +356,16 @@
 
   // ---------- شريط القص ----------
   let trimOpen=false, sel=null, peaks=null, drag=null;
-  async function openTrim(){
+  async function openTrim(segIdx){
     if(recorder)return;
     restorePending();closeSegs();
     if(!segments.length)return;
     say('جاري تجهيز الشريط...');
     try{await ensureAll()}catch(e){say('ما قدرت أجهز الشريط.');return}
     say('');recalc();
-    trimOpen=true;sel=null;peaks=null;
+    trimOpen=true;peaks=null;
+    const k=(typeof segIdx==='number'&&segments[segIdx])?segIdx:segments.length-1;
+    sel=[startOf(k),startOf(k)+segDur(segments[k])];
     trimEl.classList.remove('hidden');live.style.display='none';
     requestAnimationFrame(()=>{drawWave();labels()});
   }
@@ -370,6 +375,7 @@
     trimEl.classList.add('hidden');if(session&&!segsOpen)live.style.display='flex';
   }
   btnTrim.onclick=()=>{trimOpen?(stopPlay(),closeTrim()):openTrim()};
+  const trimDel=$('trimDel');
   $('trimClose').onclick=()=>{stopPlay();closeTrim()};
 
   function waveW(){return wave.clientWidth||300}
@@ -396,7 +402,7 @@
     const c=wave.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
     c.clearRect(0,0,W,H);c.fillStyle='#141414';c.fillRect(0,0,W,H);
     const D=totalDur()||1, X=t=>W-(t/D)*W;   // من اليمين لليسار (عربي)
-    if(sel){const a=X(sel[1]),b=X(sel[0]);c.fillStyle='rgba(255,59,48,.28)';c.fillRect(a,0,b-a,H)}
+    if(sel){const a=X(sel[1]),b=X(sel[0]);c.fillStyle='rgba(255,59,48,.22)';c.fillRect(a,0,b-a,H)}
     for(let x=0;x<W;x++){
       const t=(x+.5)/W*D, h=Math.max(1,peaks[x]*(H/2-6));
       const inSel=sel&&t>=sel[0]&&t<=sel[1];
@@ -409,17 +415,27 @@
     // مكان التسجيل الجاي
     const ti=startOf(insertAt);c.fillStyle='#1e6bff';c.fillRect(X(ti)-1,0,2,H);
     if(sel){
-      c.fillStyle='#ff3b30';
-      for(const t of sel){const x=X(t);c.fillRect(x-1.5,0,3,H);c.beginPath();c.arc(x,H-8,7,0,Math.PI*2);c.fill()}
+      // إطار أصفر بمقبضين (زي قص الفيديو بالآيفون)
+      const xr=X(sel[0]), xl=X(sel[1]), HW=16;
+      c.fillStyle='#ffd60a';
+      c.fillRect(xl,0,xr-xl,3);c.fillRect(xl,H-3,xr-xl,3);
+      const handle=(x,side)=>{ // side: 1 = يمين (البداية)، -1 = يسار (النهاية)
+        const x0=side>0?x-HW:x;
+        c.fillStyle='#ffd60a';c.beginPath();
+        if(c.roundRect)c.roundRect(x0,0,HW,H,side>0?[0,6,6,0]:[6,0,0,6]);else c.rect(x0,0,HW,H);
+        c.fill();
+        c.fillStyle='#4a3b00';c.fillRect(x0+HW/2-3,H/2-12,2,24);c.fillRect(x0+HW/2+1,H/2-12,2,24);
+      };
+      handle(Math.min(W,xr+HW),1);handle(Math.max(0,xl-HW),-1);
     }
     if(player&&actx){
       const t=player.from+(actx.currentTime-player.at);
       if(t<=player.to){c.fillStyle='#ffd60a';c.fillRect(X(t)-1,0,2,H)}
     }
     const D2=totalDur();
-    selInfo.textContent=sel?('المحدد: من '+fmtT(sel[0])+' إلى '+fmtT(sel[1])+'  ('+(sel[1]-sel[0]).toFixed(1)+' ث)  — الكل '+fmtT(D2))
-      :('الطول '+fmtT(D2)+' — اسحب بإصبعك على الجزء اللي بدك تحذفه، أو اضغط على نقطة لتسمع منها');
-    trimCut.disabled=!sel;
+    selInfo.textContent=sel?('محدد للحذف: من '+fmtT(sel[0])+' إلى '+fmtT(sel[1])+'  ('+(sel[1]-sel[0]).toFixed(1)+' ث)  — الكل '+fmtT(D2))
+      :('الطول '+fmtT(D2)+' — اضغط على مقطع ليتحدد');
+    trimCut.disabled=!sel;trimDel.disabled=!sel;
   }
   function animate(){if(player&&trimOpen){drawWave();requestAnimationFrame(animate)}}
   function tAtX(clientX){
@@ -429,9 +445,10 @@
   wave.addEventListener('pointerdown',e=>{
     if(!trimOpen)return;
     wave.setPointerCapture&&wave.setPointerCapture(e.pointerId);
-    const t=tAtX(e.clientX), D=totalDur(), tol=16/waveW()*D;
-    if(sel&&Math.abs(t-sel[0])<=tol)drag={h:0,x0:e.clientX};
-    else if(sel&&Math.abs(t-sel[1])<=tol)drag={h:1,x0:e.clientX};
+    const t=tAtX(e.clientX), D=totalDur(), px=D/waveW(), tol=30*px;
+    // المقبض اليمين (البداية) برّا الإطار عاليمين، والمقبض اليسار (النهاية) برّا عاليسار
+    const d0=sel?Math.abs(t-(sel[0]-8*px)):1e9, d1=sel?Math.abs(t-(sel[1]+8*px)):1e9;
+    if(sel&&Math.min(d0,d1)<=tol)drag={h:d0<=d1?0:1,x0:e.clientX};
     else drag={h:'new',a:t,x0:e.clientX};
     e.preventDefault();
   });
@@ -439,14 +456,15 @@
     if(!drag)return;
     const t=tAtX(e.clientX);
     if(drag.h==='new'){if(Math.abs(e.clientX-drag.x0)>6){sel=[Math.min(drag.a,t),Math.max(drag.a,t)];drag.moved=true}}
-    else{sel[drag.h]=t;if(sel[0]>sel[1]){sel=[sel[1],sel[0]];drag.h=1-drag.h}drag.moved=true}
+    else{if(drag.h===0)sel[0]=Math.min(t,sel[1]-0.1);else sel[1]=Math.max(t,sel[0]+0.1);sel[0]=Math.max(0,sel[0]);sel[1]=Math.min(totalDur(),sel[1]);drag.moved=true}
     labels();drawWave();
   });
   function endDrag(e){
     if(!drag)return;
     const d=drag;drag=null;
-    if(d.h==='new'&&!d.moved){sel=null;labels();drawWave();playRange(d.a,totalDur(),trimPlay);return}
-    if(sel&&sel[1]-sel[0]<0.15)sel=null;
+    if(d.h==='new'&&!d.moved){ // ضغطة: حدد المقطع اللي تحت الإصبع
+      const k=rowAt(d.a);sel=[startOf(k),startOf(k)+segDur(segments[k])];labels();drawWave();return}
+    if(sel&&sel[1]-sel[0]<0.1)sel=null;
     labels();drawWave();
   }
   wave.addEventListener('pointerup',endDrag);
@@ -464,7 +482,9 @@
     if(sel)playRange(Math.max(0,sel[0]-1),Math.min(totalDur(),sel[1]+1),trimPlay); // ثانية قبل وبعد للسياق
     else playRange(0,totalDur(),trimPlay);
   };
-  trimCut.onclick=()=>{
+  trimDel.onclick=()=>doCut(false);
+  trimCut.onclick=()=>doCut(true);
+  function doCut(rerec){
     if(!sel||recorder)return;
     stopPlay();
     const [a,b]=sel, back=scrollAt(a);
@@ -489,8 +509,9 @@
     scroller.scrollTop=back;   // النص يرجع لمكان القص
     closeTrim();
     refreshPaused();
-    say('انحذف ('+(b-a).toFixed(1)+' ث). اضغط استئناف وسجّل مكانه من الخط الأزرق.');
-  };
+    if(rerec)say('انحذف ('+(b-a).toFixed(1)+' ث). اضغط استئناف وسجّل مكانه من الخط الأزرق.');
+    else{insertAt=segments.length;refreshPaused();say('انحذف ('+(b-a).toFixed(1)+' ث).');setTimeout(()=>say(''),3000)}
+  }
   btnEnd.onclick=()=>{
     if(recorder)return;
     stopPlay();restorePending();
@@ -544,7 +565,9 @@
       pb.onclick=()=>{if(player&&player.tag===tag){stopPlay();return}playRange(startOf(i),startOf(i)+segDur(segments[i]),null,tag)};
       const rr=document.createElement('button');rr.className='rr';rr.textContent='🔁 أعد تسجيله';
       rr.onclick=()=>reRecord(i);
-      row.appendChild(info);row.appendChild(pb);row.appendChild(rr);
+      const cb=document.createElement('button');cb.textContent='✂';cb.title='قص من هالمقطع';
+      cb.onclick=()=>{stopPlay();closeSegs();openTrim(i)};
+      row.appendChild(info);row.appendChild(pb);row.appendChild(cb);row.appendChild(rr);
       segList.appendChild(row);
       T+=d;
     });
