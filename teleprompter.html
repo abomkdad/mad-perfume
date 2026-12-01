@@ -85,6 +85,7 @@
   <button id="btnStart" class="danger">● بدء التسجيل</button>
   <button id="btnPause" class="hidden">⏸ إيقاف مؤقت</button>
   <button id="btnUndo" class="hidden" style="background:#7a1f1a">↶ حذف آخر مقطع</button>
+  <button id="btnListen" class="hidden" style="background:#1d5a34">🎧 اسمع آخر 15 ثانية</button>
   <button id="btnScroll" class="hidden">▶ تحريك</button>
   <button id="btnStop" class="hidden primary">■ إنهاء</button>
   <button id="btnEdit" class="hidden">✎ السكريبت</button>
@@ -205,6 +206,7 @@
     btnStart.classList.toggle('hidden',rec);
     [btnPause,btnStop].forEach(b=>b.classList.toggle('hidden',!rec));
     btnUndo.classList.add('hidden');
+    btnListen.classList.add('hidden');
     btnEdit.classList.add('hidden');
     list.style.display=rec?'none':'flex';
   }
@@ -212,7 +214,49 @@
     const paused = session && !recorder;
     btnUndo.classList.toggle('hidden', !(paused && segments.length));
     btnUndo.textContent='↶ حذف آخر مقطع ('+segments.length+')';
+    btnListen.classList.toggle('hidden', !(paused && segments.length));
+    if(!(paused && segments.length)) stopListen();
   }
+
+  // ---------- الاستماع لآخر مقطع وقت الإيقاف المؤقت ----------
+  const btnListen=$('btnListen');
+  const LISTEN_TAIL=15; // ثواني من آخر المقطع
+  let listenSrc=null;
+  function listenLabel(){btnListen.textContent=listenSrc?'⏹ وقّف الاستماع':'🎧 اسمع آخر '+LISTEN_TAIL+' ثانية'}
+  function stopListen(){
+    if(listenSrc){try{listenSrc.onended=null;listenSrc.stop()}catch(e){} listenSrc=null}
+    listenLabel();
+  }
+  async function decodeSeg(seg){
+    if(seg.buf)return seg.buf;
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!actx)actx=new AC();
+    const ab=await seg.blob.arrayBuffer();
+    seg.buf=await new Promise((ok,bad)=>{const p=actx.decodeAudioData(ab,ok,bad);if(p&&p.catch)p.catch(bad)});
+    return seg.buf;
+  }
+  btnListen.onclick=async()=>{
+    if(listenSrc){stopListen();return}
+    if(recorder||!segments.length)return;
+    try{
+      if(actx&&actx.state==='suspended')await actx.resume();
+      const buf=await decodeSeg(segments[segments.length-1]);
+      if(recorder)return;
+      const src=actx.createBufferSource();src.buffer=buf;src.connect(actx.destination);
+      src.onended=()=>{if(listenSrc===src){listenSrc=null;listenLabel()}};
+      listenSrc=src;listenLabel();
+      src.start(0,Math.max(0,buf.duration-LISTEN_TAIL));
+    }catch(e){
+      // بديل: تشغيل عادي
+      try{
+        const a=new Audio(URL.createObjectURL(segments[segments.length-1].blob));
+        listenSrc={stop(){a.pause()}};listenLabel();
+        a.onended=()=>{listenSrc=null;listenLabel()};
+        a.onloadedmetadata=()=>{if(isFinite(a.duration))a.currentTime=Math.max(0,a.duration-LISTEN_TAIL)};
+        await a.play();
+      }catch(err){listenSrc=null;listenLabel();say('ما قدرت أشغّل المقطع.')}
+    }
+  };
 
   // يبدأ مقطع جديد
   function startSegment(){
@@ -281,6 +325,7 @@
       await endSegment();
       dot.className='pause';btnPause.textContent='▶ استئناف';
     }else{
+      stopListen();
       startSegment();setScroll(true);
       dot.className='rec';btnPause.textContent='⏸ إيقاف مؤقت';
     }
@@ -290,6 +335,7 @@
 
   btnUndo.onclick=()=>{
     if(recorder||!segments.length)return;
+    stopListen();
     const seg=segments.pop();
     elapsed=Math.max(0,elapsed-seg.dur);
     timeEl.textContent=fmt(elapsed);
@@ -303,6 +349,7 @@
     if(!session||busy)return;
     busy=true;
     setScroll(false);
+    stopListen();
     if(recorder)await endSegment();
     session=false;
     if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
