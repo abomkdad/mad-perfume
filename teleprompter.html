@@ -59,6 +59,18 @@
   #trim .nudge button{flex:1;padding:8px 0;font-size:13px}
   #trim .tacts{display:flex;gap:8px}
   #trim .tacts button{padding:12px 6px;font-size:15px}
+  #segs{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:#0c0c0c;max-height:48vh}
+  #segs .thead{display:flex;align-items:center;justify-content:space-between;font-size:14px;gap:8px}
+  #segs .thead button{flex:0 0 40px;padding:6px 0;font-size:16px}
+  #segs .thead #segsPlayAll{flex:1;padding:10px 6px;font-size:15px;background:#1d5a34}
+  #segList{overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:0}
+  .seg{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
+  .seg.on{border-color:#ffd60a;background:#1f1c0b}
+  .seg .si{flex:1;display:flex;flex-direction:column;font-size:14px;line-height:1.3}
+  .seg .si span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .seg button{flex:0 0 auto;padding:10px 12px;font-size:14px}
+  .seg .rr{background:#7a3a12}
+  .ins{font-size:12px;color:#5b9bff;text-align:center;border-top:2px dashed #1e6bff;padding-top:3px}
   .hidden{display:none!important}
 </style>
 </head>
@@ -82,6 +94,12 @@
 <section id="prompter">
   <div id="scroller"><div id="text"></div></div>
   <div id="guide"></div>
+</section>
+
+<!-- قائمة المقاطع -->
+<section id="segs" class="hidden">
+  <div class="thead"><button id="segsPlayAll">▶ اسمع الكل</button><button id="segsClose">✕</button></div>
+  <div id="segList"></div>
 </section>
 
 <!-- شريط القص -->
@@ -111,6 +129,7 @@
   <button id="btnPause" class="hidden">⏸ إيقاف مؤقت</button>
   <button id="btnUndo" class="hidden" style="background:#7a1f1a">↶ تراجع</button>
   <button id="btnListen" class="hidden" style="background:#1d5a34">🎧 اسمع</button>
+  <button id="btnSegs" class="hidden" style="background:#3d1d5a">📋 المقاطع</button>
   <button id="btnTrim" class="hidden" style="background:#5a3d1d">✂ قص</button>
   <button id="btnEnd" class="hidden" style="background:#1d3d5a">⏭ للآخر</button>
   <button id="btnScroll" class="hidden">▶ تحريك</button>
@@ -238,7 +257,7 @@
     live.style.display=rec?'flex':'none';
     btnStart.classList.toggle('hidden',rec);
     [btnPause,btnStop].forEach(b=>b.classList.toggle('hidden',!rec));
-    [btnUndo,btnListen,btnTrim,btnEnd,btnEdit].forEach(b=>b.classList.add('hidden'));
+    [btnUndo,btnListen,btnSegs,btnTrim,btnEnd,btnEdit].forEach(b=>b.classList.add('hidden'));
     list.style.display=rec?'none':'flex';
   }
   function refreshPaused(){
@@ -247,8 +266,10 @@
     btnUndo.textContent='↶ تراجع ('+recStack.length+')';
     btnListen.classList.toggle('hidden', !(paused && insertAt>0));
     btnTrim.classList.toggle('hidden', !(paused && segments.length));
+    btnSegs.classList.toggle('hidden', !(paused && (segments.length||pendingReplace)));
     btnEnd.classList.toggle('hidden', !(paused && insertAt<segments.length));
-    if(!paused){stopPlay();closeTrim()}
+    if(!paused){stopPlay();closeTrim();closeSegs()}
+    else if(segsOpen)renderSegs();
   }
 
   // ---------- المقاطع كصوت ----------
@@ -305,9 +326,9 @@
   }
   function stopPlay(){
     if(player){try{player.src.onended=null;player.src.stop()}catch(e){}player=null}
-    labels();if(trimOpen)drawWave();
+    labels();if(trimOpen)drawWave();if(segsOpen)renderSegs();
   }
-  async function playRange(t0,t1,btn){
+  async function playRange(t0,t1,btn,tag){
     stopPlay();
     try{
       ensureCtx();if(actx.state==='suspended')await actx.resume();
@@ -316,10 +337,11 @@
       const pcm=rangePcm(t0,t1);if(!pcm.length)return;
       const buf=actx.createBuffer(1,pcm.length,segments[0].sr);buf.getChannelData(0).set(pcm);
       const src=actx.createBufferSource();src.buffer=buf;src.connect(actx.destination);
-      player={src,from:t0,to:t1,at:actx.currentTime,btn};
-      src.onended=()=>{if(player&&player.src===src){player=null;labels();if(trimOpen)drawWave()}};
+      player={src,from:t0,to:t1,at:actx.currentTime,btn,tag};
+      src.onended=()=>{if(player&&player.src===src){player=null;labels();if(trimOpen)drawWave();if(segsOpen)renderSegs()}};
       src.start();labels();
       if(trimOpen)animate();
+      if(segsOpen){renderSegs();segTick()}
     }catch(e){player=null;labels();say('ما قدرت أشغّل الصوت.')}
   }
   btnListen.onclick=()=>{
@@ -332,7 +354,9 @@
   // ---------- شريط القص ----------
   let trimOpen=false, sel=null, peaks=null, drag=null;
   async function openTrim(){
-    if(recorder||!segments.length)return;
+    if(recorder)return;
+    restorePending();closeSegs();
+    if(!segments.length)return;
     say('جاري تجهيز الشريط...');
     try{await ensureAll()}catch(e){say('ما قدرت أجهز الشريط.');return}
     say('');recalc();
@@ -343,7 +367,7 @@
   function closeTrim(){
     if(!trimOpen)return;
     trimOpen=false;sel=null;drag=null;
-    trimEl.classList.add('hidden');if(session)live.style.display='flex';
+    trimEl.classList.add('hidden');if(session&&!segsOpen)live.style.display='flex';
   }
   btnTrim.onclick=()=>{trimOpen?(stopPlay(),closeTrim()):openTrim()};
   $('trimClose').onclick=()=>{stopPlay();closeTrim()};
@@ -444,6 +468,7 @@
     if(!sel||recorder)return;
     stopPlay();
     const [a,b]=sel, back=scrollAt(a);
+    pendingReplace=null;
     const out=[];let T=0,ins=null;
     for(const s of segments){
       const d=segDur(s),s0=T,s1=T+d;
@@ -468,13 +493,91 @@
   };
   btnEnd.onclick=()=>{
     if(recorder)return;
-    stopPlay();
+    stopPlay();restorePending();
     insertAt=segments.length;
     scroller.scrollTop=scrollAt(Math.max(0,totalDur()-0.01));
     say('التسجيل الجاي بيكمّل من آخر التسجيل.');setTimeout(()=>say(''),3000);
     refreshPaused();
   };
   window.addEventListener('resize',()=>{if(trimOpen){peaks=null;drawWave()}});
+
+  // ---------- قائمة المقاطع (اسمع، وأعد تسجيل أي مقطع بمكانه) ----------
+  const btnSegs=$('btnSegs'), segsEl=$('segs'), segList=$('segList'), segsPlayAll=$('segsPlayAll');
+  let segsOpen=false, pendingReplace=null, curRow=-1;
+  // يرجّع المقطع الأصلي إذا ضغطت "أعد تسجيله" وما سجلت إشي
+  function restorePending(){
+    if(!pendingReplace)return;
+    const {seg,idx}=pendingReplace;pendingReplace=null;
+    segments.splice(Math.min(idx,segments.length),0,seg);
+    insertAt=segments.length;
+    recalc();
+  }
+  async function openSegs(){
+    if(recorder)return;
+    closeTrim();
+    say('جاري تجهيز المقاطع...');
+    try{await ensureAll()}catch(e){say('ما قدرت أجهز المقاطع.');return}
+    say('');recalc();
+    segsOpen=true;segsEl.classList.remove('hidden');live.style.display='none';
+    renderSegs();
+  }
+  function closeSegs(){
+    if(!segsOpen)return;
+    segsOpen=false;segsEl.classList.add('hidden');if(session&&!trimOpen)live.style.display='flex';
+  }
+  btnSegs.onclick=()=>{segsOpen?(stopPlay(),closeSegs()):openSegs()};
+  $('segsClose').onclick=()=>{stopPlay();closeSegs()};
+  function insMark(){const d=document.createElement('div');d.className='ins';d.textContent=pendingReplace?('🔴 التسجيل الجاي بيدخل هون مكان مقطع '+(pendingReplace.idx+1)):'🔵 التسجيل الجاي بيدخل هون';return d}
+  function renderSegs(){
+    if(!segsOpen)return;
+    segList.innerHTML='';
+    segsPlayAll.textContent=(player&&player.tag==='all')?'⏹ وقّف':'▶ اسمع الكل';
+    let T=0;
+    segments.forEach((s,i)=>{
+      if(i===insertAt&&insertAt<segments.length)segList.appendChild(insMark());
+      const d=segDur(s), t0=T, tag='seg'+i;
+      const row=document.createElement('div');row.className='seg';row.dataset.i=i;
+      const info=document.createElement('div');info.className='si';
+      info.innerHTML='<b>مقطع '+(i+1)+(s.replaced?' ✔ معدّل':'')+'</b><span>'+fmtT(t0)+' – '+fmtT(t0+d)+'  ('+d.toFixed(1)+' ث)</span>';
+      const pb=document.createElement('button');
+      pb.textContent=(player&&player.tag===tag)?'⏹':'▶';
+      pb.onclick=()=>{if(player&&player.tag===tag){stopPlay();return}playRange(startOf(i),startOf(i)+segDur(segments[i]),null,tag)};
+      const rr=document.createElement('button');rr.className='rr';rr.textContent='🔁 أعد تسجيله';
+      rr.onclick=()=>reRecord(i);
+      row.appendChild(info);row.appendChild(pb);row.appendChild(rr);
+      segList.appendChild(row);
+      T+=d;
+    });
+    if(insertAt>=segments.length&&segments.length)segList.appendChild(insMark());
+    curRow=-1;markRow();
+  }
+  function rowAt(t){let T=0;for(let i=0;i<segments.length;i++){T+=segDur(segments[i]);if(t<T)return i}return segments.length-1}
+  function markRow(){
+    if(!segsOpen)return;
+    let idx=-1;
+    if(player&&actx){const t=player.from+(actx.currentTime-player.at);if(t<=player.to)idx=rowAt(t)}
+    if(idx===curRow)return;curRow=idx;
+    segList.querySelectorAll('.seg').forEach(r=>r.classList.toggle('on',+r.dataset.i===idx));
+    const on=segList.querySelector('.seg.on');if(on&&player&&player.tag==='all')on.scrollIntoView({block:'nearest'});
+  }
+  function segTick(){if(player&&segsOpen){markRow();requestAnimationFrame(segTick)}}
+  segsPlayAll.onclick=()=>{
+    if(player&&player.tag==='all'){stopPlay();return}
+    if(segments.length)playRange(0,totalDur(),null,'all');
+  };
+  function reRecord(i){
+    if(recorder)return;
+    stopPlay();
+    if(pendingReplace){const p=pendingReplace.idx;restorePending();if(p<=i)i++}
+    const s=segments[i];if(!s)return;
+    const back=scrollAt(startOf(i)+0.01);
+    segments.splice(i,1);insertAt=i;pendingReplace={seg:s,idx:i};
+    recalc();
+    scroller.scrollTop=back;    // النص يرجع لبداية هالمقطع
+    closeSegs();
+    refreshPaused();
+    say('جاهز تعيد مقطع '+(i+1)+': اضغط استئناف واقرأ من الخط الأزرق، وبعدين إيقاف مؤقت.');
+  }
 
   // يبدأ مقطع جديد
   function startSegment(){
@@ -489,6 +592,7 @@
     tInt=setInterval(()=>timeEl.textContent=fmt(elapsed+Date.now()-tStart),250);
     marksInt=setInterval(()=>marks.push(scroller.scrollTop),1000/MARKS_PER_SEC);
   }
+  let afterReplace=false;
   // يقفل المقطع الحالي ويحطه بمكانه
   function endSegment(){
     return new Promise(res=>{
@@ -499,6 +603,7 @@
         const blob=new Blob(meta.chunks,{type:(r.mimeType||mime).split(';')[0]});
         if(blob.size){
           const seg={blob,dur,scroll:meta.scroll,marks:meta.marks,moff:0};
+          if(pendingReplace){seg.replaced=pendingReplace.seg;pendingReplace=null;afterReplace=true}
           segments.splice(insertAt,0,seg);insertAt++;recStack.push(seg);elapsed+=dur;
         }
         timeEl.textContent=fmt(elapsed);
@@ -520,7 +625,7 @@
       stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:true,channelCount:1},video:false});
     }catch(e){say('لم يُسمح باستخدام الميكروفون: '+(e.name||e));return}
     mime=pickMime();
-    segments=[];recStack=[];insertAt=0;elapsed=0;session=true;
+    segments=[];recStack=[];insertAt=0;elapsed=0;session=true;pendingReplace=null;afterReplace=false;
     textEl.textContent=txt;
     scroller.scrollTop=0;
     dot.className='rec';
@@ -540,8 +645,9 @@
       setScroll(false);
       await endSegment();
       dot.className='pause';btnPause.textContent='▶ استئناف';
+      if(afterReplace){afterReplace=false;say('✔ انحط المقطع الجديد مكان القديم. خلصت؟ اضغط ⏭ للآخر وكمّل تسجيل.')}
     }else{
-      stopPlay();closeTrim();say('');
+      stopPlay();closeTrim();closeSegs();say('');
       startSegment();setScroll(true);
       dot.className='rec';btnPause.textContent='⏸ إيقاف مؤقت';
     }
@@ -550,13 +656,16 @@
   };
 
   btnUndo.onclick=()=>{
-    if(recorder||!recStack.length)return;
-    stopPlay();
+    if(recorder)return;
+    stopPlay();restorePending();
+    if(!recStack.length){refreshPaused();return}
     const seg=recStack.pop(), i=segments.indexOf(seg);
-    if(i>=0){segments.splice(i,1);if(i<insertAt)insertAt--}
+    if(i>=0){segments.splice(i,1);if(i<insertAt)insertAt--;
+      if(seg.replaced){segments.splice(i,0,seg.replaced);insertAt=segments.length}}
     recalc();
     scroller.scrollTop=seg.scroll;   // يرجع النص لبداية المقطع المحذوف
     if(trimOpen){peaks=null;sel=null;if(!segments.length)closeTrim();else drawWave()}
+    if(segsOpen){if(!segments.length)closeSegs();else renderSegs()}
     say('انحذف آخر مقطع. اضغط استئناف وأعد القراءة من الخط الأزرق.');
     setTimeout(()=>say(''),3000);
     refreshPaused();
@@ -566,8 +675,9 @@
     if(!session||busy)return;
     busy=true;
     setScroll(false);
-    stopPlay();closeTrim();
+    stopPlay();closeTrim();closeSegs();
     if(recorder)await endSegment();
+    restorePending();
     session=false;
     if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
     keepAwake(false);
