@@ -105,18 +105,13 @@
 
 <!-- شريط القص -->
 <section id="trim" class="hidden">
-  <div class="thead"><b>✂ قص مقطع وتسجيله من جديد</b><button id="trimClose">✕</button></div>
-  <div class="hint">اضغط على أي مقطع بالشريط ليتحدد، وبعدين اسحب المقبض الأصفر من اليمين (البداية) أو من اليسار (النهاية)</div>
+  <div class="thead"><b>✂ حدد اللي بدك تحذفه</b><button id="trimClose">✕</button></div>
+  <div class="hint">اسحب المقبض الأصفر من اليمين أو من اليسار (أو اضغط على مقطع ليتحدد كله)</div>
   <canvas id="wave"></canvas>
   <div id="selInfo"></div>
-  <div class="nudge">
-    <span>البداية</span><button data-nudge="s,-0.2">−0.2</button><button data-nudge="s,0.2">+0.2</button>
-    <span>النهاية</span><button data-nudge="e,-0.2">−0.2</button><button data-nudge="e,0.2">+0.2</button>
-  </div>
   <div class="tacts">
-    <button id="trimPlay">▶ اسمع من البداية</button>
-    <button id="trimDel" disabled style="background:#5a1d1d">🗑 احذف بس</button>
-    <button id="trimCut" class="danger" disabled>✂ احذف وسجّل مكانه</button>
+    <button id="trimPlay" style="flex:0 0 38%">▶ اسمع المحدد</button>
+    <button id="trimCut" class="danger" disabled>✂ احذف واحفظ وكمّل</button>
   </div>
 </section>
 
@@ -269,8 +264,8 @@
     btnUndo.textContent='↶ تراجع ('+recStack.length+')';
     btnListen.classList.toggle('hidden', !(paused && insertAt>0));
     btnTrim.classList.toggle('hidden', !(paused && segments.length));
-    btnSegs.classList.toggle('hidden', !(paused && (segments.length||pendingReplace)));
-    btnEnd.classList.toggle('hidden', !(paused && insertAt<segments.length));
+    btnSegs.classList.add('hidden');
+    btnEnd.classList.add('hidden');
     if(!paused){stopPlay();closeTrim();closeSegs()}
     else if(segsOpen)renderSegs();
   }
@@ -325,7 +320,7 @@
   let player=null;
   function labels(){
     btnListen.textContent=(player&&player.btn===btnListen)?'⏹ وقّف':'🎧 اسمع';
-    trimPlay.textContent=(player&&player.btn===trimPlay)?'⏹ وقّف':(sel?'▶ اسمع المحدد':'▶ اسمع من البداية');
+    trimPlay.textContent=(player&&player.btn===trimPlay)?'⏹ وقّف':(sel?'▶ اسمع المحدد':'▶ اسمع الكل');
   }
   function stopPlay(){
     if(player){try{player.src.onended=null;player.src.stop()}catch(e){}player=null}
@@ -375,7 +370,6 @@
     trimEl.classList.add('hidden');if(session&&!segsOpen)live.style.display='flex';
   }
   btnTrim.onclick=()=>{trimOpen?(stopPlay(),closeTrim()):openTrim()};
-  const trimDel=$('trimDel');
   $('trimClose').onclick=()=>{stopPlay();closeTrim()};
 
   function waveW(){return wave.clientWidth||300}
@@ -435,7 +429,7 @@
     const D2=totalDur();
     selInfo.textContent=sel?('محدد للحذف: من '+fmtT(sel[0])+' إلى '+fmtT(sel[1])+'  ('+(sel[1]-sel[0]).toFixed(1)+' ث)  — الكل '+fmtT(D2))
       :('الطول '+fmtT(D2)+' — اضغط على مقطع ليتحدد');
-    trimCut.disabled=!sel;trimDel.disabled=!sel;
+    trimCut.disabled=!sel;
   }
   function animate(){if(player&&trimOpen){drawWave();requestAnimationFrame(animate)}}
   function tAtX(clientX){
@@ -482,8 +476,16 @@
     if(sel)playRange(Math.max(0,sel[0]-1),Math.min(totalDur(),sel[1]+1),trimPlay); // ثانية قبل وبعد للسياق
     else playRange(0,totalDur(),trimPlay);
   };
-  trimDel.onclick=()=>doCut(false);
-  trimCut.onclick=()=>doCut(true);
+  // احذف المحدد، احفظ، وكمّل التسجيل من الآخر على طول
+  trimCut.onclick=async()=>{
+    if(!sel||recorder||busy)return;
+    const cut=(sel[1]-sel[0]).toFixed(1);
+    doCut(false);
+    insertAt=segments.length;
+    scroller.scrollTop=segments.length?scrollAt(Math.max(0,totalDur()-0.01)):0;
+    await btnPause.onclick();   // استئناف التسجيل
+    say('✔ انحذف ('+cut+' ث) وانحفظ. عم نسجّل… كمّل من الخط الأزرق.');setTimeout(()=>say(''),3500);
+  };
   function doCut(rerec){
     if(!sel||recorder)return;
     stopPlay();
@@ -510,7 +512,7 @@
     closeTrim();
     refreshPaused();
     if(rerec)say('انحذف ('+(b-a).toFixed(1)+' ث). اضغط استئناف وسجّل مكانه من الخط الأزرق.');
-    else{insertAt=segments.length;refreshPaused();say('انحذف ('+(b-a).toFixed(1)+' ث).');setTimeout(()=>say(''),3000)}
+    else{insertAt=segments.length;refreshPaused()}
   }
   btnEnd.onclick=()=>{
     if(recorder)return;
