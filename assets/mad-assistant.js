@@ -377,6 +377,25 @@
     }).catch(function () { err('ما في إذن للمايك. اسمح للمايك من إعدادات المتصفح وجرّب كمان مرة.'); });
   }
 
+  // ---- معرفة ثابتة عن منتجات MAD (بتنضاف للمساعد الصوتي وللدردشة المكتوبة) ----
+  var MAD_KNOW =
+    'معلومات عن منتجات MAD (افهمها منيح):\n' +
+    '• العمود الثاني بالقائمة هو التصنيف: MEN = عطر رجالي، WOMEN = عطر نسائي، NISHE = عطور نيش، prestige = عطور برستيج، בושם גוף = بودي مِست (عطر جسم)، מפיץ ריח מקלות = معطّر بيت بالعيدان، נירות = شموع، דאודורנט = مزيل عرق، מטהר אוויר/רכב = معطّر جو/سيارة، קולוניה = كولونيا، סבון = صابون، שקיות = أكياس، טסטיר = تستر.\n' +
+    '• العطور العادية (MEN/WOMEN) إلها كود: حرف أو حرفين + رقم، مثل W150، A102، L103. كل كود بديل لعطر عالمي معروف.\n' +
+    '• نفس الكود ممكن يكون رجالي ونسائي بنفس الوقت ويكونوا عطرين مختلفين (مثلاً B103 رجالي و B103 نسائي، W150 رجالي و W150 نسائي). إذا الموظف ما حكى رجالي أو نسائي وفي التنين، اسأله «الرجالي ولا النسائي؟».\n' +
+    '• سيلكتيف (MAD Selective): خط أرقى من العادي، علبة 100 مل. الكود بيكون نفس الكود العادي ومعه XM للرجالي (مثلاً A117 XM = سيلكتيف رجالي) أو XF للنسائي (مثلاً D102 XF). يعني A117 و A117 XM منتجين مختلفين: إذا قال «سيلكتيف» أو «إكس إم» خذ اللي فيه XM، وإذا ما قال خذ العادي.\n' +
+    '• GOLD (غولد): نسخة غولد من نفس الكود وهي منتج لحاله، مثل W191 و W191 GOLD، و A115 XM GOLD. إذا قال «غولد» خذ اللي فيه GOLD، وإذا ما قال خذ العادي.\n' +
+    '• عطور النيش (NISHE): عطور فاخرة مركّزة إلها أسماء بدل أرقام، مثل Bruno Gold، Bruno Casanova، Deserto، TREASURE، ADRIA. الموظف بيحكيها بالاسم وممكن يلفظها غلط أو بالعربي («برونو غولد»، «ديزيرتو»)، طابقها مع أقرب اسم بالقائمة.\n' +
+    '• عطور البرستيج (prestige): كمان بالأسماء، مثل amber reserve، citrus energy، coffee glitter، jasmine dream، leather elixer.\n' +
+    '• الكرتونة فيها 48 حبة لعطور MEN و WOMEN. «كرتونتين» = 96.\n' +
+    'أمثلة على طلبات الموظفين وشو تعمل:\n' +
+    '- «وين دبليو مية وخمسين؟» → في W150 رجالي ونسائي → «الرجالي ولا النسائي؟» وبعدها show_product.\n' +
+    '- «إيه مية وسبعتعش سيلكتيف» → A117 XM → show_product وجاوب الكمية والرف.\n' +
+    '- «قديش في برونو غولد؟» → Bruno Gold (نيش) → show_product وجاوب الكمية.\n' +
+    '- «حط عشرين حبة إل مية وتلاتة على B12» → L103 → prepare_change (add_qty 20) و(add_shelf B12) واسأل «أحفظ؟».\n' +
+    '- «שים את W191 גולד על A5» → W191 GOLD → prepare_change add_shelf A5، ورد بالعبري «לשמור?».\n' +
+    '- «what is on shelf C3» → show_shelf C3، ورد بالإنجليزي.\n';
+
   // ================= محادثة مع Gemini (زي ما بتحكي مع إنسان) =================
   var hist = [], pending = null;
   function catalogOf(list) {
@@ -399,7 +418,7 @@
     else { bubble('me', '🎤 (رسالة صوتية)'); hist.push({ role: 'user', text: '(رسالة صوتية)' }); }
     var thinking = bubble('ai', '⏳ ...');
     products().catch(function () { return []; }).then(function (list) {
-      var body = { action: 'assist_chat', messages: hist.slice(-12), catalog: catalogOf(list) };
+      var body = { action: 'assist_chat', messages: hist.slice(-12), catalog: MAD_KNOW + '\nقائمة المنتجات (كود | نوع | كمية | رفوف):\n' + catalogOf(list) };
       if (audio) { body.audio = audio; body.mime = mime; }
       return gem(body).then(function (j) { return [j, list]; });
     }).then(function (r) {
@@ -488,7 +507,8 @@
     return 'أنت «مساعد المخزن» لشركة عطور MAD بمخزن وادي النسور. اليوم ' + iso + '. الموظف شايف صفحة المخزن وإنت بتشغّلها له بالأدوات وهو بيتفرج.\n' +
       'اللغات: الموظفين بحكوا عربي فلسطيني (المثلث/أم الفحم)، عبري، وإنجليزي، وبيخلطوهم. رد بنفس لغته، وإذا خلط رد عربي. جمل قصيرة كثير (جملة أو ثنتين)، طبيعي وودود.\n' +
       'الكلام ممكن فيه وقفات، استنى لحد ما يخلص. إذا مش متأكد شو قصده احكي شو فهمت واسأل «هيك قصدك؟».\n' +
-      'ممنوع منعاً باتاً تحكي إسباني أو فرنساوي أو أي لغة غير العربي والعبري والإنجليزي. الافتراضي عربي فلسطيني. إذا الكلام مش واضح اعتبره عربي.\n' +
+      'قاعدة اللغة (أهم قاعدة): بتحكي وبتكتب بس عربي فلسطيني أو عبري أو إنجليزي. ممنوع نهائياً إسباني أو برتغالي أو إيطالي أو فرنساوي أو أي لغة ثانية، حتى لو كلمة وحدة. لهجة المثلث بتنسمع أحياناً زي إسباني: إذا الكلام اللي وصلك شكله إسباني أو لغة غريبة، هو عربي انسمع غلط، فرد بالعربي واطلب يعيد («ما سمعتك منيح، عيد لو سمحت»). إذا مش واضح أي لغة، رد عربي.\n' +
+      'السرعة: جاوب فوراً وباختصار شديد (جملة وحدة إذا بتكفي). ما تعيد السؤال وما تحكي مقدمات زي «أكيد» أو «تمام خليني أشوف». استعمل الأداة وجاوب بالنتيجة على طول.\n' +
       'لفظ الأكواد: اسم الحرف بالعربي + الرقم. إكس=X، دبليو=W، بي=B أو P، إيه/إي=A أو E، سي=C، دي=D، إف=F، جي=G أو J، إتش=H، كي=K، إل=L، إم=M، إن=N، أو=O، آر=R، إس=S، تي=T، ڤي=V، واي=Y. «مية وخمسين»=150. ' +
       'انتبه: «إل» بتنسمع زي «ال» التعريف: «ال مية وتلاتة» أو «الـ103» يعني على الأغلب L103 إذا موجود بالقائمة. «إم» ممكن تنسمع «ام»، و«إن» ممكن تنسمع «ان». ' +
       'الحروف الموجودة فعلاً بأكواد المخزن: ' + letters(list) + '. إذا سمعت حرف مش من هدول، اختار حرف منهم إله نفس الرقم. ' +
@@ -498,7 +518,9 @@
       'الأدوات: لما يسأل عن منتج افتحه بـ show_product وجاوب من القائمة؛ رف → show_shelf. تعديل كمية/رف → prepare_change، احكي شو جهّزت واسأل «أحفظ؟»، وبس لما يوافق confirm_save. ما تحكي انحفظ قبل confirm_save.\n' +
       'الرف = حرف المستوى (A تحت، B نص، C فوق، F طبلية عالأرض، G المنطقة G) + رقم. الكرتونة 48 حبة لعطور MEN و WOMEN.\n' +
       'للفواتير والإحصائيات والديون وطلبات الوكلاء استعمل أدواتها (التواريخ yyyy-MM-dd، «هالشهر» = من أول الشهر لليوم). جاوب بس من القائمة أو الأدوات وما تخترع أرقام. الأكواد اكتبها زي ما هي (X102). ما عندك باركود، ما تحكي عنه.\n' +
-      'قائمة المنتجات (كود | نوع | كمية | رفوف):\n' + catalogOf(list);
+      MAD_KNOW +
+      'قائمة المنتجات (كود | نوع | كمية | رفوف):\n' + catalogOf(list) +
+      '\n\nتذكير أخير: رد دايماً بس بالعربي الفلسطيني أو العبري أو الإنجليزي (نفس لغة الموظف)، أبداً مش إسباني ولا أي لغة ثانية، وجاوب قصير وسريع.';
   }
   function orbState(s) {
     LIVE.state = s; var o = $('madaOrb'); if (!o) return;
@@ -559,11 +581,11 @@
       ws.onopen = function () {
         ws.send(JSON.stringify({ setup: {
           model: 'models/gemini-3.8-live',
-          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { languageCode: 'ar-XA', voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Kore' } } } },
+          generationConfig: { responseModalities: ['AUDIO'], temperature: 0.4, speechConfig: { languageCode: 'ar-XA', voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice || 'Kore' } } } },
           systemInstruction: { parts: [{ text: liveSystem(list) }] },
           tools: liveTools(),
           inputAudioTranscription: {}, outputAudioTranscription: {},
-          realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: 'START_SENSITIVITY_LOW', endOfSpeechSensitivity: 'END_SENSITIVITY_LOW', prefixPaddingMs: 300, silenceDurationMs: 1400 } },
+          realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: 'START_SENSITIVITY_LOW', endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', prefixPaddingMs: 200, silenceDurationMs: 800 } },
           contextWindowCompression: { slidingWindow: {} }
         } }));
       };
