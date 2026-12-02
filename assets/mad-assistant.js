@@ -109,6 +109,7 @@
       '.mada-orb.s-think,.mada-orb.s-conn{background:linear-gradient(135deg,#7c3aed,#9333ea)}.mada-orb.s-think::before,.mada-orb.s-conn::before{animation:madaPulse 1s infinite}',
       '.mada-cap{position:fixed;right:88px;bottom:calc(env(safe-area-inset-bottom,0px) + 100px);z-index:8700;max-width:min(70vw,420px);background:rgba(17,24,39,.94);color:#fff;border-radius:14px;padding:8px 12px;font:700 15px/1.45 Arial,sans-serif;direction:rtl;opacity:0;transform:translateY(6px);transition:all .2s;pointer-events:none;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}',
       '.mada-cap.show{opacity:1;transform:none}.mada-cap.me{background:rgba(109,40,217,.95)}.mada-cap.err{background:rgba(153,27,27,.95)}',
+      '.mada-tr{position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:8800;display:none;width:min(560px,calc(100vw - 24px));background:#fff;color:#1f1235;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.4);padding:10px;direction:rtl;font:14px Arial,sans-serif}.mada-tr.show{display:block}.mada-tr-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.mada-tr-h button{border:0;background:#eee;border-radius:8px;padding:4px 10px;font-size:16px}.mada-tr-g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.mada-tr-i{position:relative;border:2px solid #e5e7eb;border-radius:10px;background:#fff;padding:4px;display:flex;flex-direction:column;align-items:center;gap:3px}.mada-tr-i img{width:100%;aspect-ratio:1;object-fit:contain}.mada-tr-i span{position:absolute;top:4px;right:4px;background:#1f1235;color:#fff;border-radius:50%;width:22px;height:22px;font:800 13px/22px Arial}.mada-tr-i small{font-size:10px;line-height:1.2;max-height:2.4em;overflow:hidden}',
       '.mada-pill{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 168px);z-index:8700;display:none;align-items:center;gap:6px;background:#fff7e6;color:#1f1235;border:2px solid #f3c56b;border-radius:16px;padding:6px 8px;font:800 14px Arial,sans-serif;direction:rtl;box-shadow:0 6px 18px rgba(0,0,0,.35)}',
       '.mada-pill.show{display:flex}.mada-pill button{border:0;border-radius:10px;padding:8px 10px;font:900 14px Arial,sans-serif}',
       '.mada-flash{outline:4px solid #f59e0b!important;outline-offset:2px;border-radius:12px;transition:outline .3s}',
@@ -462,6 +463,13 @@
       }).catch(fail);
       return;
     }
+    if (pd.type === 'set_image') {
+      api('updateProductImage', [pd.p.code, pd.url]).then(function () {
+        pd.p.image = pd.url; refreshHost(); trHide();
+        done('انحفظت صورة ' + pd.p.code); showCard(pd.p, { note: '✓ انحفظت الصورة' });
+      }).catch(fail);
+      return;
+    }
     if (pd.type === 'add_shelf' || pd.type === 'move') {
       var l = shelves(pd.p);
       if (pd.type === 'move') { var fr = pd.from && l.indexOf(pd.from) >= 0 ? pd.from : (l.length === 1 ? l[0] : ''); l = l.filter(function (x) { return x !== fr; }); }
@@ -473,6 +481,48 @@
       }).catch(fail);
     }
   }
+
+  // ================= صور من موقع MAD التركي (madparfum.com) =================
+  var TR = null;
+  function trIndex() {
+    if (TR) return TR;
+    TR = fetch('/assets/mad-tr-images.json?v=' + Math.floor(Date.now() / 86400000)).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(function (e) { TR = null; throw e; });
+    return TR;
+  }
+  function trSized(u) { return String(u).replace(/(\.[a-z]+)$/i, '_size800_cropCenter$1'); }
+  function trMatch(idx, p, gender) {
+    var code = String(p && p.code || p || '').toUpperCase(), brand = String(p && p.brand || '').toUpperCase();
+    var m = /([A-Z]{1,2})\s?\.?\s?(\d{3})/.exec(code), hits = [];
+    var g = /XF|\bF\b/.test(code) ? 'F' : (/XM|\bM\b/.test(code) ? 'M' : '');
+    if (gender) g = /^(F|W|נ|نس)/i.test(gender) ? 'F' : (/^(M|ר|رج)/i.test(gender) ? 'M' : g);
+    if (!g) g = /WOMEN|WOMAN|NISA/.test(brand) ? 'F' : (/MEN/.test(brand) ? 'M' : '');
+    if (m) {
+      var key = m[1] + '.' + m[2];
+      hits = idx.filter(function (x) { return new RegExp('^(X|5|3)[MFU] ' + key.replace('.', '\\.') + '$').test(x.s); });
+      if (!hits.length) hits = idx.filter(function (x) { return x.s.replace(/\s/g, '').indexOf(key) >= 0; });
+    } else {
+      var w = norm(code).split(' ').filter(function (t) { return t.length >= 3 && !/^(MAD|GOLD|ML|EDP)$/.test(t); });
+      if (!w.length) return [];
+      hits = idx.filter(function (x) { var n = norm(x.n); return w.every(function (t) { return n.indexOf(t) >= 0; }); });
+      if (!hits.length) hits = idx.filter(function (x) { var n = norm(x.n); return w.some(function (t) { return n.indexOf(t) >= 0; }); });
+    }
+    var score = function (x) { var sc = 0, t = x.s.charAt(0), gg = x.s.charAt(1); if (g && gg === g) sc += 10; if (g && gg && gg !== g && gg !== 'U') sc -= 20; if (t === 'X') sc += 3; if (/SET|MIST|DEO|PM|BM|HP/.test(x.s)) sc -= 8; return sc; };
+    return hits.sort(function (a, b) { return score(b) - score(a); }).slice(0, 3);
+  }
+  var TRPICK = [];
+  function trShow(p, hits) {
+    TRPICK = [];
+    hits.forEach(function (h) { h.i.slice(0, 2).forEach(function (u) { if (TRPICK.length < 4) TRPICK.push({ url: trSized(u), label: h.n, page: h.u }); }); });
+    var box = $('madaTr');
+    if (!box) { box = document.createElement('div'); box.id = 'madaTr'; box.className = 'mada-tr'; document.body.appendChild(box); }
+    box.innerHTML = '<div class="mada-tr-h"><b>صور ' + esc(String(p.code).split('|')[0].trim()) + ' من موقع MAD التركي</b><button type="button" id="madaTrX">✖</button></div><div class="mada-tr-g">' +
+      TRPICK.map(function (x, i) { return '<button type="button" class="mada-tr-i" data-i="' + i + '"><span>' + (i + 1) + '</span><img src="' + esc(x.url) + '"><small>' + esc(x.label) + '</small></button>'; }).join('') + '</div>';
+    box.classList.add('show');
+    $('madaTrX').onclick = function () { box.classList.remove('show'); };
+    [].forEach.call(box.querySelectorAll('.mada-tr-i'), function (b) { b.onclick = function () { var x = TRPICK[+b.getAttribute('data-i')]; pending = { type: 'set_image', p: p, url: x.url }; pill(true); }; });
+  }
+  function trHide() { var b = $('madaTr'); if (b) b.classList.remove('show'); }
 
   // ================= محادثة صوتية مباشرة (Gemini Live) — زر عائم بيشتغل عالصفحة =================
   var LIVE = { ws: null, ctx: null, stream: null, proc: null, src: null, an: null, playAt: 0, sources: [], on: false, ready: false, state: 'idle', level: 0, cap: '', capT: null, toolsBusy: 0, last: 0, idleT: null };
@@ -495,6 +545,9 @@
       { name: 'search_page', description: 'دوّر بالصفحة على أي نص (اسم، تصنيف، باركود)', parameters: obj({ text: 'STRING' }, ['text']) },
       { name: 'clear_search', description: 'رجّع الصفحة تعرض كل المنتجات', parameters: obj({}) },
       { name: 'prepare_change', description: 'جهّز تغيير بدون حفظ: type = set_qty (الكمية تصير qty) | add_qty (زيد/نقّص qty حبة) | add_shelf (زيد رف shelf) | move (انقل من from_shelf لـ shelf). بعدها احكي شو جهّزت واسأل «أحفظ؟»', parameters: obj({ type: 'STRING', code: 'STRING', qty: 'INTEGER', shelf: 'STRING', from_shelf: 'STRING' }, ['type', 'code']) },
+      { name: 'find_image', description: 'دوّر على صورة المنتج بموقع MAD التركي (madparfum.com) واعرض الصور مرقّمة عالشاشة. gender اختياري (M رجالي / F نسائي). بعدها اسأل الموظف أي رقم بدّه', parameters: obj({ code: 'STRING', gender: 'STRING' }, ['code']) },
+      { name: 'prepare_image', description: 'جهّز حفظ الصورة رقم choice (من find_image) للمنتج code بدون حفظ. بعدها اسأل «أحفظ؟» وبس لما يوافق confirm_save', parameters: obj({ code: 'STRING', choice: 'INTEGER' }, ['code', 'choice']) },
+      { name: 'missing_images', description: 'المنتجات اللي ما إلها صورة بالمخزن (عددهم وأكوادهم)', parameters: obj({}) },
       { name: 'confirm_save', description: 'احفظ التغيير الجاهز بالشيت. بس بعد ما الموظف يوافق بوضوح (آه، احفظ، כן، yes).', parameters: obj({}) },
       { name: 'cancel_change', description: 'الغي التغيير الجاهز', parameters: obj({}) }
     ];
@@ -518,6 +571,7 @@
       'لما مش متأكد من الحرف، كرر الكود بطريقة واضحة مع الاسم/النوع (مثلاً «L103 الرجالي؟») قبل ما تجاوب. ' +
       'طابق اللي سمعته مع القائمة تحت: إذا الحرف مش واضح شوف أي كود موجود بنفس الرقم؛ واحد بس خذه، أكثر من واحد اسأل. العطور اللي إلها أسماء طابقها مع أقرب اسم.\n' +
       'الأدوات: لما يسأل عن منتج افتحه بـ show_product وجاوب من القائمة؛ رف → show_shelf. تعديل كمية/رف → prepare_change، احكي شو جهّزت واسأل «أحفظ؟»، وبس لما يوافق confirm_save. ما تحكي انحفظ قبل confirm_save.\n' +
+      'الصور: إذا طلب صورة لمنتج (أو منتج ما إله صورة) استعمل find_image، بتنعرض صور مرقّمة من موقع MAD التركي، اسأل أي رقم، بعدها prepare_image واسأل «أحفظ؟»، وبس لما يوافق confirm_save. «شو ما إله صورة» → missing_images.\n' +
       'الرف = حرف المستوى (A تحت، B نص، C فوق، F طبلية عالأرض، G المنطقة G) + رقم. الكرتونة 48 حبة لعطور MEN و WOMEN.\n' +
       'للفواتير والإحصائيات والديون وطلبات الوكلاء استعمل أدواتها (التواريخ yyyy-MM-dd، «هالشهر» = من أول الشهر لليوم). جاوب بس من القائمة أو الأدوات وما تخترع أرقام. الأكواد اكتبها زي ما هي (X102). ما عندك باركود، ما تحكي عنه.\n' +
       MAD_KNOW +
@@ -539,7 +593,7 @@
   function pill(show) {
     var p = $('madaPill'); if (!p) return;
     if (!show || !pending) { p.classList.remove('show'); return; }
-    var pd = pending, t = pd.p.code + ': ' + (pd.type === 'set_qty' ? 'الكمية ← ' + pd.qty : pd.type === 'add_qty' ? (pd.qty >= 0 ? '+' : '') + pd.qty + ' حبة' : pd.type === 'move' ? 'نقل ' + (pd.from || '') + ' ← ' + pd.shelf : 'رف جديد ' + pd.shelf);
+    var pd = pending, t = pd.p.code + ': ' + (pd.type === 'set_qty' ? 'الكمية ← ' + pd.qty : pd.type === 'add_qty' ? (pd.qty >= 0 ? '+' : '') + pd.qty + ' حبة' : pd.type === 'move' ? 'نقل ' + (pd.from || '') + ' ← ' + pd.shelf : pd.type === 'set_image' ? 'صورة جديدة' : 'رف جديد ' + pd.shelf);
     $('madaPillT').textContent = '✏️ ' + t; p.classList.add('show');
   }
   function pageSearch(q) {
@@ -665,7 +719,23 @@
       return 'جاهز (لسا ما انحفظ): ' + $('madaPillT').textContent + '. اسأل الموظف «أحفظ؟»';
     }
     if (name === 'confirm_save') { if (!pending) return 'ما في إشي جاهز للحفظ'; var code = pending.p.code; pill(false); doPending(); setTimeout(function () { pageSearch(code); }, 1500); return 'عم بحفظ هلأ'; }
-    if (name === 'cancel_change') { pending = null; pill(false); return 'انلغى'; }
+    if (name === 'cancel_change') { pending = null; pill(false); trHide(); return 'انلغى'; }
+    if (name === 'missing_images') { var mi = list.filter(function (x) { return !String(x.image || '').trim(); }); return mi.length ? mi.length + ' منتج بلا صورة: ' + mi.slice(0, 60).map(function (x) { return x.code; }).join('، ') + (mi.length > 60 ? ' ...' : '') : 'كل المنتجات إلها صور'; }
+    if (name === 'find_image') {
+      var fp = findP(list, a.code); if (!fp) return 'ما لقيت المنتج ' + a.code;
+      return trIndex().then(function (idx) {
+        var h = trMatch(idx, fp, a.gender);
+        if (!h.length) return 'ما لقيت صورة لـ ' + fp.code + ' بموقع MAD التركي';
+        pageSearch(fp.code); trShow(fp, h);
+        return 'انعرضت ' + TRPICK.length + ' صور مرقّمة لـ ' + fp.code + (fp.image ? ' (عنده صورة هلأ)' : ' (ما عنده صورة)') + ': ' + TRPICK.map(function (x, i) { return (i + 1) + ') ' + x.label; }).join(' | ') + '. اسأل أي رقم.';
+      });
+    }
+    if (name === 'prepare_image') {
+      var ip = findP(list, a.code); if (!ip) return 'ما لقيت المنتج ' + a.code;
+      var ch = TRPICK[(parseInt(a.choice, 10) || 1) - 1]; if (!ch) return 'لازم find_image قبل، أو الرقم مش موجود';
+      pending = { type: 'set_image', p: ip, url: ch.url }; pill(true);
+      return 'جاهز (لسا ما انحفظ): صورة رقم ' + a.choice + ' لـ ' + ip.code + '. اسأل «أحفظ؟»';
+    }
     if (SERVER_TOOLS[name]) return postJson(LIVE_API, { action: 'assistant_tool', name: name, args: a }, 30000).then(function (j) { if (!j || !j.ok) throw new Error(j && j.error || 'خطأ'); return j.result.result; });
     return 'أداة مش معروفة';
   }
@@ -822,4 +892,5 @@
   function boot() { build(); warm(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
   window.madAssistantMount = build;
+  window.__madaTool = function (name, args) { return products().then(function (list) { return liveTool(name, args || {}, list); }); };
 })();
