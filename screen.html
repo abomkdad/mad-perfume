@@ -34,7 +34,7 @@
 <body>
 
 <!-- وضع الشاشة (المستقبل) -->
-<div id="tvView" class="wrap hidden">
+<div id="tvView" class="wrap">
   <h1>مشاركة الشاشة</h1>
   <p>امسح الكود من الكمبيوتر أو ادخل على نفس الرابط واكتب الرقم</p>
   <div id="qr"></div>
@@ -68,7 +68,13 @@
 <script>
 (function () {
   var PREFIX = 'madscr-ab-';
-  var params = new URLSearchParams(location.search);
+  var params = (function () {
+    var o = {}, q = location.search.replace(/^\?/, '').split('&');
+    for (var i = 0; i < q.length; i++) { if (!q[i]) continue; var kv = q[i].split('='); o[decodeURIComponent(kv[0])] = kv.length > 1 ? decodeURIComponent(kv[1]) : ''; }
+    return { has: function (k) { return o.hasOwnProperty(k); }, get: function (k) { return o.hasOwnProperty(k) ? o[k] : null; } };
+  })();
+  window.onerror = function (m) { var e = document.getElementById('tvStatus'); if (e) { e.textContent = 'خطأ بالمتصفح: ' + m; e.className = 'status err'; } };
+  var noRTC = (typeof Peer === 'undefined') || !window.RTCPeerConnection;
   var base = location.origin + location.pathname;
 
   function $(id) { return document.getElementById(id); }
@@ -79,7 +85,7 @@
 
   var isTV = params.has('tv') || (!params.has('send') && !params.has('s'));
   // افتراضيًا: بدون باراميتر = شاشة عرض. ?s = مرسل بدون رقم، ?send=123456 = مرسل لشاشة معينة
-  if (isTV) startTV(); else startSender(params.get('send') || '');
+  if (isTV) startTV(); else { $('tvView').classList.add('hidden'); startSender(params.get('send') || ''); }
 
   /* ================= شاشة العرض ================= */
   function startTV() {
@@ -97,6 +103,7 @@
     var peer, video = $('video'), currentCall = null, retry = 0;
 
     function connect() {
+      if (noRTC) { setStatus($('tvStatus'), 'متصفح هاي الشاشة قديم وما بيدعم البث المباشر (WebRTC) — جرّب جهاز تاني أو Chrome', true); return; }
       setStatus($('tvStatus'), 'جاري الاتصال…');
       peer = new Peer(PREFIX + code, { debug: 0 });
       peer.on('open', function () { retry = 0; setStatus($('tvStatus'), 'جاهز — بستنى مشاركة'); });
