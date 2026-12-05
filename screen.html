@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>مشاركة الشاشة</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0b0f; color: #f2f2f2;
+    font-family: -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; }
+  .wrap { min-height: 100%; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 24px; text-align: center; }
+  h1 { font-size: 28px; margin: 0 0 8px; font-weight: 600; }
+  p { color: #b8b8c0; margin: 6px 0; font-size: 17px; line-height: 1.5; }
+  #qr { background: #fff; padding: 16px; border-radius: 14px; margin: 22px 0 14px; }
+  #qr img, #qr canvas { display: block; }
+  .code { font-size: 64px; letter-spacing: 10px; font-weight: 700; direction: ltr; margin: 4px 0; }
+  .status { margin-top: 14px; font-size: 15px; color: #8fd18f; }
+  .status.err { color: #ff8a80; }
+  button { font: inherit; font-size: 20px; padding: 14px 28px; border-radius: 12px; border: 0;
+    background: #2f6fed; color: #fff; cursor: pointer; margin: 8px; }
+  button.sec { background: #2a2a33; }
+  button:disabled { opacity: .5; }
+  input { font: inherit; font-size: 34px; width: 240px; text-align: center; letter-spacing: 8px;
+    padding: 10px; border-radius: 12px; border: 1px solid #444; background: #16161c; color: #fff; direction: ltr; }
+  #video { position: fixed; inset: 0; width: 100%; height: 100%; background: #000;
+    object-fit: contain; display: none; }
+  #unmute { position: fixed; bottom: 20px; left: 20px; display: none; z-index: 5; }
+  .hidden { display: none !important; }
+  small { color: #777; }
+</style>
+</head>
+<body>
+
+<!-- وضع الشاشة (المستقبل) -->
+<div id="tvView" class="wrap hidden">
+  <h1>مشاركة الشاشة</h1>
+  <p>امسح الكود من الكمبيوتر أو ادخل على نفس الرابط واكتب الرقم</p>
+  <div id="qr"></div>
+  <div class="code" id="tvCode">------</div>
+  <div class="status" id="tvStatus">جاري التجهيز…</div>
+  <p><small>الرقم ثابت لهاي الشاشة</small></p>
+  <p><button id="toSend" class="sec">بدي أشارك من هاد الجهاز</button></p>
+</div>
+<video id="video" autoplay playsinline muted></video>
+<button id="unmute" class="sec">🔊 تشغيل الصوت</button>
+
+<!-- وضع المرسل -->
+<div id="sendView" class="wrap hidden">
+  <h1>شارك شاشتك</h1>
+  <div id="codeBox">
+    <p>اكتب الرقم اللي ظاهر على الشاشة</p>
+    <input id="codeInput" inputmode="numeric" maxlength="6" placeholder="000000">
+  </div>
+  <div>
+    <button id="shareBtn">شارك الشاشة</button>
+    <button id="camBtn" class="sec hidden">شارك الكاميرا</button>
+    <button id="stopBtn" class="sec hidden">وقّف المشاركة</button>
+  </div>
+  <div class="status" id="sendStatus"></div>
+  <p id="phoneNote" class="hidden"><small>التلفونات ما بتسمح للمتصفح يشارك الشاشة. شارك من كمبيوتر، أو شارك الكاميرا.</small></p>
+  <p><button id="tvBtn" class="sec">افتح هاد الجهاز كشاشة عرض</button></p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function () {
+  var PREFIX = 'madscr-ab-';
+  var params = new URLSearchParams(location.search);
+  var base = location.origin + location.pathname;
+
+  function $(id) { return document.getElementById(id); }
+  function setStatus(el, msg, err) { el.textContent = msg; el.className = 'status' + (err ? ' err' : ''); }
+  function storeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function storeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function randCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
+
+  var isTV = params.has('tv') || (!params.has('send') && !params.has('s'));
+  // افتراضيًا: بدون باراميتر = شاشة عرض. ?s = مرسل بدون رقم، ?send=123456 = مرسل لشاشة معينة
+  if (isTV) startTV(); else startSender(params.get('send') || '');
+
+  /* ================= شاشة العرض ================= */
+  function startTV() {
+    $('tvView').classList.remove('hidden');
+    var code = params.get('tv');
+    if (!code || !/^\d{6}$/.test(code)) {
+      code = storeGet('madscr_code');
+      if (!code) { code = randCode(); storeSet('madscr_code', code); }
+    }
+    $('tvCode').textContent = code;
+    var link = base + '?send=' + code;
+    try { new QRCode($('qr'), { text: link, width: 260, height: 260, correctLevel: QRCode.CorrectLevel.M }); }
+    catch (e) { $('qr').textContent = link; }
+
+    var peer, video = $('video'), currentCall = null, retry = 0;
+
+    function connect() {
+      setStatus($('tvStatus'), 'جاري الاتصال…');
+      peer = new Peer(PREFIX + code, { debug: 0 });
+      peer.on('open', function () { retry = 0; setStatus($('tvStatus'), 'جاهز — بستنى مشاركة'); });
+      peer.on('call', function (call) {
+        if (currentCall) { try { currentCall.close(); } catch (e) {} }
+        currentCall = call;
+        call.answer();
+        call.on('stream', function (stream) {
+          video.srcObject = stream;
+          video.style.display = 'block';
+          $('tvView').classList.add('hidden');
+          var p = video.play(); if (p && p.catch) p.catch(function () {});
+          if (stream.getAudioTracks().length) $('unmute').style.display = 'block';
+          tryFullscreen();
+        });
+        call.on('close', endShow);
+        call.on('error', endShow);
+      });
+      peer.on('disconnected', function () { try { peer.reconnect(); } catch (e) { reborn(); } });
+      peer.on('error', function (err) {
+        if (err && err.type === 'unavailable-id') {
+          setStatus($('tvStatus'), 'الرقم لسا مشغول من جلسة قديمة… بحاول كمان شوي', true);
+        } else {
+          setStatus($('tvStatus'), 'مشكلة اتصال، بحاول من جديد…', true);
+        }
+        reborn();
+      });
+    }
+    function reborn() {
+      try { peer.destroy(); } catch (e) {}
+      retry++;
+      setTimeout(connect, Math.min(3000 * retry, 15000));
+    }
+    function endShow() {
+      currentCall = null;
+      video.style.display = 'none';
+      video.srcObject = null;
+      $('unmute').style.display = 'none';
+      $('tvView').classList.remove('hidden');
+      setStatus($('tvStatus'), 'انتهت المشاركة — جاهز لمشاركة جديدة');
+    }
+    function tryFullscreen() {
+      var el = document.documentElement;
+      var f = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (f) { try { var r = f.call(el); if (r && r.catch) r.catch(function () {}); } catch (e) {} }
+    }
+    $('toSend').onclick = function () { location.href = base + '?s'; };
+    $('unmute').onclick = function () { video.muted = false; this.style.display = 'none'; };
+    video.onclick = function () { video.muted = false; $('unmute').style.display = 'none'; tryFullscreen(); };
+
+    // منع الشاشة من النوم إذا مدعوم
+    if (navigator.wakeLock) {
+      var lock = function () { navigator.wakeLock.request('screen').catch(function () {}); };
+      lock(); document.addEventListener('visibilitychange', function () { if (!document.hidden) lock(); });
+    }
+    connect();
+  }
+
+  /* ================= المرسل ================= */
+  function startSender(code) {
+    $('sendView').classList.remove('hidden');
+    var input = $('codeInput');
+    if (/^\d{6}$/.test(code)) { input.value = code; $('codeBox').classList.add('hidden'); }
+    var canScreen = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    var canCam = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    if (!canScreen) {
+      $('shareBtn').classList.add('hidden');
+      $('phoneNote').classList.remove('hidden');
+    }
+    if (canCam && !canScreen) $('camBtn').classList.remove('hidden');
+
+    var peer = null, call = null, stream = null;
+    var st = $('sendStatus');
+
+    $('tvBtn').onclick = function () { location.href = base; };
+    $('stopBtn').onclick = stopAll;
+    $('shareBtn').onclick = function () {
+      navigator.mediaDevices.getDisplayMedia({
+        video: { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 60 } },
+        audio: true
+      }).then(function (s) { go(s, 'detail'); })
+        .catch(function () { setStatus(st, 'ما تم اختيار شاشة', true); });
+    };
+    $('camBtn').onclick = function () {
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: true
+      }).then(function (s) { go(s, 'motion'); })
+        .catch(function () { setStatus(st, 'ما في إذن للكاميرا', true); });
+    };
+
+    function go(s, hint) {
+      var target = (input.value || '').replace(/\D/g, '');
+      if (!/^\d{6}$/.test(target)) { s.getTracks().forEach(function (t) { t.stop(); }); setStatus(st, 'اكتب رقم من 6 خانات', true); return; }
+      stream = s;
+      s.getVideoTracks().forEach(function (t) {
+        try { t.contentHint = hint; } catch (e) {}
+        t.onended = stopAll; // لما توقف المشاركة من المتصفح
+      });
+      setStatus(st, 'جاري الاتصال بالشاشة…');
+      peer = new Peer({ debug: 0 });
+      peer.on('open', function () {
+        call = peer.call(PREFIX + target, stream);
+        if (!call) { setStatus(st, 'ما زبط الاتصال', true); return; }
+        boostQuality(call);
+        call.on('close', function () { setStatus(st, 'المشاركة انتهت'); });
+        call.on('error', function () { setStatus(st, 'انقطع الاتصال', true); });
+        setStatus(st, 'شغّالة ✓ — الشاشة معروضة');
+        $('stopBtn').classList.remove('hidden');
+        $('shareBtn').disabled = true; $('camBtn').disabled = true;
+      });
+      peer.on('error', function (err) {
+        if (err && err.type === 'peer-unavailable') setStatus(st, 'الشاشة مش جاهزة — تأكد إن الصفحة مفتوحة عليها والرقم صح', true);
+        else setStatus(st, 'مشكلة اتصال: ' + (err && err.type || ''), true);
+      });
+    }
+
+    // أعلى جودة: بت-ريت عالي والحفاظ على الدقة
+    function boostQuality(c) {
+      var tries = 0;
+      var t = setInterval(function () {
+        tries++;
+        var pc = c.peerConnection;
+        if (!pc || tries > 40) { if (tries > 40) clearInterval(t); return; }
+        var done = false;
+        pc.getSenders().forEach(function (sender) {
+          if (!sender.track || sender.track.kind !== 'video') return;
+          var p = sender.getParameters();
+          if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+          p.encodings[0].maxBitrate = 20000000;
+          p.encodings[0].maxFramerate = 60;
+          p.degradationPreference = (sender.track.contentHint === 'motion') ? 'maintain-framerate' : 'maintain-resolution';
+          sender.setParameters(p).catch(function () {});
+          done = true;
+        });
+        if (done) clearInterval(t);
+      }, 250);
+    }
+
+    function stopAll() {
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      if (call) { try { call.close(); } catch (e) {} }
+      if (peer) { try { peer.destroy(); } catch (e) {} }
+      stream = call = peer = null;
+      $('stopBtn').classList.add('hidden');
+      $('shareBtn').disabled = false; $('camBtn').disabled = false;
+      setStatus(st, 'وقفت المشاركة');
+    }
+  }
+})();
+</script>
+</body>
+</html>
