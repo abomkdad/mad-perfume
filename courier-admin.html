@@ -62,6 +62,15 @@
   label{display:block;font-size:12px;font-weight:800;color:var(--muted);margin:10px 0 4px}
   .frm{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
   .frm input,.frm select{width:100%}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:10px 0}
+  .tile{border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:10px 6px;text-align:center;cursor:pointer;font:inherit}
+  .tile span{display:block;font-size:12px;color:var(--muted);font-weight:800}
+  .tile b{font-size:24px;font-family:Inter,sans-serif}
+  .tile.on{border-color:var(--lav);background:var(--lav-l)} .tile.bad b{color:var(--bad)} .tile.warn b{color:var(--warn)}
+  .wl{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .wl:last-child{border-bottom:0}
+  .ev{font-size:12px;color:var(--muted);font-weight:700;line-height:1.7}
+  .full{grid-column:1/-1}
   .login{max-width:380px;margin:60px auto;text-align:center}
   .login img{height:56px;margin-bottom:14px}
   .toast{position:fixed;top:80px;left:50%;transform:translateX(-50%);z-index:90;color:#fff;font-weight:800;padding:12px 16px;border-radius:12px;max-width:92vw;text-align:center}
@@ -101,8 +110,10 @@
   <div class="grid" id="couriers"></div>
   <div class="grid" style="margin-top:12px">
     <div class="card"><div class="ctitle"><h2>💵 مصاري بانتظار تأكيدك</h2></div><div id="cashList"></div></div>
-    <div class="card"><div class="ctitle"><div><h2>↩️ مرتجعات برّا</h2><div class="sub">بس إنت بتسجّل إنها وصلت الفرع</div></div></div><div id="retList"></div></div>
+    <div class="card"><div class="ctitle"><div><h2>↩️ مرتجعات برّا</h2><div class="sub">بعهدة المندوب لحد ما موظف الأونلاين يمسحها بالرواجع أو إنت تأكد</div></div></div><div id="retList"></div></div>
     <div class="card alerts"><div class="ctitle"><h2>⚠️ تنبيهات</h2></div><div id="alertList"></div></div>
+    <div class="card full"><div class="ctitle"><div><h2>⏰ الطلبيات المتأخرة</h2><div class="sub">جاهزة بالفرع وما انستلمت · مع المندوب وتأخرت · لازم ترجع وما رجعت</div></div><span class="pill bad" id="lateCount">0</span></div><div id="lateList"></div></div>
+    <div class="card full"><div class="ctitle"><div><h2>🔎 كشف الأخطاء</h2><div class="sub">طلبيات ضايعة أو معلّقة أو حالتها بالنظام عكس اللي عند المندوب</div></div><span class="pill warn" id="issueCount">0</span></div><div id="issueList"></div></div>
   </div>
 </main>
 
@@ -117,7 +128,7 @@
   var LS = 'mad_courier_admin_v1';
   var S = { token: '', data: null };
   var CS = { PREP: 'قيد التجهيز', AT_BRANCH: 'جاهزة بالفرع', PICKED: 'استلمها', AT_WAREHOUSE: 'بمستودعه', OUT: 'خرجت للتوصيل', DELIVERED: 'تم التسليم', POSTPONED: 'مؤجلة', RETURN_WITH_COURIER: 'مرتجعة معه', RETURNED_TO_BRANCH: 'رجعت للفرع', CANCELED: 'ملغية' };
-  var ACT = { PICKUP: 'استلام من الفرع', OUT: 'خرجت للتوصيل', TO_WAREHOUSE: 'لمستودع المندوب', DELIVERED: 'تسليم للزبون', POSTPONED: 'تأجيل', RETURNED: 'مرتجع', RETURNED_TO_BRANCH: 'رجّعها للفرع', RETURN_CONFIRMED: 'الإدارة أكدت المرتجع', RETURN_RECEIVED: 'الإدارة سجّلت وصول المرتجع للفرع', LOGIN: 'دخول', ADMIN_LOGIN: 'دخول الإدارة', ADMIN_SETTINGS: 'تعديل إعدادات', ADMIN_ALERTS: 'تعديل التنبيهات', PIN_RESET: 'تغيير رمز', CASH_SUBMIT: 'سلّم مصاري', CASH_CONFIRMED: 'تأكيد استلام مصاري', CASH_REJECTED: 'رفض مصاري' };
+  var ACT = { PICKUP: 'استلام من الفرع', OUT: 'خرجت للتوصيل', TO_WAREHOUSE: 'لمستودع المندوب', DELIVERED: 'تسليم للزبون', POSTPONED: 'تأجيل', RETURNED: 'مرتجع', RETURNED_TO_BRANCH: 'رجّعها للفرع', RETURN_CONFIRMED: 'الإدارة أكدت المرتجع', RETURN_RECEIVED: 'رجعت فعلياً للفرع (تأكيد)', RETURN_NEEDED: 'لم يتم التسليم — لازم ترجع', NOT_DELIVERED: 'لم يتم التسليم — رح يجرّب ثاني', LOGIN: 'دخول', ADMIN_LOGIN: 'دخول الإدارة', ADMIN_SETTINGS: 'تعديل إعدادات', ADMIN_ALERTS: 'تعديل التنبيهات', PIN_RESET: 'تغيير رمز', CASH_SUBMIT: 'سلّم مصاري', CASH_CONFIRMED: 'تأكيد استلام مصاري', CASH_REJECTED: 'رفض مصاري' };
 
   function act(a) { a = String(a || ''); return ACT[a] || (a.indexOf('EXT:') === 0 ? 'ميلانو: تحديث حالة' : a); }
   function api(op, data, t) { return M.api(Object.assign({ op: op, token: S.token }, data || {}), t); }
@@ -164,7 +175,9 @@
         '<div class="line"><span>اليوم: حصّل · أجرته · صافي</span><b>' + money(c.today.collected) + ' · ' + money(c.today.fees) + ' · ' + money(c.today.net) + '</b></div>' +
         '<div class="line"><span>كل الوقت: صافي · سلّم (مؤكد) · بانتظار</span><b>' + money(b.net) + ' · ' + money(b.confirmed) + ' · ' + money(b.pending) + '</b></div>' +
         '<div class="line"><span>مجموع أجرته (كل الوقت)</span><b>' + money(b.fees) + '</b></div>' +
+        '<div class="line"><span>متأخرة · أخطاء</span><b>' + (c.late || 0) + ' · ' + (c.issues || 0) + '</b></div>' +
         '<div class="acts">' +
+          '<button class="btn sm" data-dash="' + esc(c.carrier) + '" type="button">📊 لوحة المندوب</button>' +
           '<button class="btn lav sm" data-o="' + esc(c.carrier) + '" type="button">📦 الطلبيات والصور</button>' +
           '<button class="btn sm" data-s="' + esc(c.carrier) + '" type="button">🧾 كشف حساب</button>' +
           '<button class="btn ghost sm" data-e="' + esc(c.carrier) + '" type="button">⚙️ إعدادات / رمز</button>' +
@@ -185,7 +198,9 @@
         '<div class="line"><span>قيمة البضاعة معهم</span><b>' + money(c.goods_value) + '</b></div>' +
         '<div class="line"><span>انسلّمت وما حوّلوا مصاريها</span><b>' + c.money_orders + ' طلبية · ' + money(c.money_at_ext) + '</b></div>' +
         '<div class="line"><span>مرتجعات معهم</span><b>' + k.RETURN_WITH_COURIER + '</b></div>' +
+        '<div class="line"><span>متأخرة · أخطاء</span><b>' + (c.late || 0) + ' · ' + (c.issues || 0) + '</b></div>' +
         '<div class="acts">' +
+          '<button class="btn sm" data-dash="' + esc(c.carrier) + '" type="button">📊 لوحة ميلانو</button>' +
           '<button class="btn lav sm" data-o="' + esc(c.carrier) + '" type="button">📦 الطلبيات والحالات</button>' +
           '<button class="btn ghost sm" data-msync type="button">🔄 حدّث من ميلانو هلّق</button>' +
         '</div></div>';
@@ -203,11 +218,70 @@
         '<div class="sub">' + esc([M.when(x.at), x.reason, x.ext_label].filter(Boolean).join(' · ')) + '</div></div>' +
         '<div style="display:flex;gap:6px"><button class="btn ghost sm" data-tl="' + esc(x.order_id) + '" type="button">السجل</button><button class="btn ok sm" data-rc="' + esc(x.order_id) + '" type="button">✓ وصلت الفرع</button></div></div>';
     }).join('') : '<div class="sub">ما في مرتجعات برّا ✓</div>';
-    $('alertList').innerHTML = d.alerts.length ? d.alerts.map(function (a) {
+    $('lateCount').textContent = (d.late || []).length;
+    $('issueCount').textContent = (d.issues || []).length;
+    $('lateList').innerHTML = watchHtml(d.late || [], 'ما في طلبيات متأخرة ✓');
+    $('issueList').innerHTML = watchHtml(d.issues || [], 'ما في أخطاء ✓');
+    $('alertList').innerHTML = d.alerts.filter(function (a) { return a.kind === 'cash'; }).length ? d.alerts.filter(function (a) { return a.kind === 'cash'; }).map(function (a) {
+      return '<div class="a"><span class="pill warn">مصاري</span><span>' + esc(a.text) + '</span></div>';
+    }).join('') : '<div class="sub">المصاري تمام ✓</div>';
+    if (false) $('alertList').innerHTML = d.alerts.length ? d.alerts.map(function (a) {
       return '<div class="a"><span class="pill ' + (a.kind === 'cash' ? 'warn' : 'bad') + '">' + (a.kind === 'cash' ? 'مصاري' : 'تأخير') + '</span><span>' + esc(a.text) + '</span></div>';
     }).join('') : '<div class="sub">كل إشي تمام ✓</div>';
   }
 
+  var KIND = { READY_LATE: 'جاهزة بالفرع وما انستلمت', OUT_LATE: 'معه وتأخر التوصيل', RETURN_LATE: 'لازم ترجع وما رجعت', MISMATCH: 'حالة مش راكبة', DELIVERED_OUTSIDE: 'انسلّمت برّا التطبيق', NO_PICKUP: 'طالعة بدون استلام', DELIVERED_NO_TRACE: 'مسلّمة بدون أثر', EXT_STUCK: 'عالقة عند ميلانو' };
+  function watchHtml(list, empty) {
+    if (!list.length) return '<div class="sub">' + empty + '</div>';
+    return '<div class="scroll"><table><thead><tr><th>الطلب</th><th>المسؤول</th><th>الزبون</th><th>المشكلة</th><th>مدة التأخير</th><th></th></tr></thead><tbody>' + list.map(function (x) {
+      return '<tr><td><b>#' + esc(x.order_id) + '</b><div class="sub">' + (x.paid ? 'مدفوعة' : money(x.price)) + '</div></td>' +
+        '<td><b style="font-family:inherit">' + esc(x.responsible || x.label) + '</b><div class="sub">' + esc(x.label) + '</div></td>' +
+        '<td>' + esc(x.customer) + '<div class="sub"><a href="tel:' + esc(x.phone) + '">' + esc(x.phone) + '</a> · ' + esc([x.area, x.address].filter(Boolean).join(' - ')) + '</div>' + (x.products ? '<div class="sub">' + esc(x.products) + '</div>' : '') + '</td>' +
+        '<td><span class="pill ' + (/LATE/.test(x.kind) ? 'bad' : 'warn') + '">' + esc(KIND[x.kind] || x.kind) + '</span><div class="sub">' + esc(x.text) + '</div>' + (x.ext_label ? '<div class="sub">ميلانو: ' + esc(x.ext_label) + '</div>' : '') + '</td>' +
+        '<td><b style="font-family:inherit">' + esc(x.dur || '—') + '</b><div class="sub">من ' + esc(M.when(x.since)) + '</div></td>' +
+        '<td><button class="btn ghost sm" data-tl="' + esc(x.order_id) + '" type="button">السجل</button></td></tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  /* ---------- لوحة المندوب ---------- */
+  var TILES = [['ready', 'جاهزة لازم يستلمها', ''], ['with', 'معه هلأ', ''], ['delivered', 'سلّمها', ''], ['not_delivered', 'لم يتم تسليمها', 'warn'], ['return_needed', 'مطلوب إرجاعها', 'warn'], ['returned', 'رجعت فعلياً للفرع', ''], ['late', 'متأخرة', 'bad']];
+  var dashState = { c: '', period: 'all', list: 'with', data: null };
+  async function showDash(c, period, list) {
+    dashState.c = c; dashState.period = period || dashState.period || 'all'; if (list) dashState.list = list;
+    openModal(mhead('لوحة ' + labelOf(c), 'جاري التحميل…'));
+    try { dashState.data = await api('admin_courier', { carrier: c, period: dashState.period }, 120000); renderDash(); }
+    catch (e) { closeModal(); guard(e); }
+  }
+  function renderDash() {
+    var d = dashState.data, k = d.counts, m = d.money || {};
+    var h = mhead('لوحة ' + d.label, 'الفترة للمسلّمة والراجعة: ' + esc(d.period_label) + ' · ' + esc(M.when(d.at))) +
+      '<div class="tabs noprint">' + [['day', 'اليوم'], ['week', 'الأسبوع'], ['month', 'الشهر'], ['all', 'كل الفترة']].map(function (p) { return '<button class="tab' + (d.period === p[0] ? ' on' : '') + '" data-dper="' + p[0] + '" type="button">' + p[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="tiles">' + TILES.map(function (t) { return '<button class="tile ' + t[2] + (dashState.list === t[0] ? ' on' : '') + '" data-dl="' + t[0] + '" type="button"><span>' + t[1] + '</span><b>' + (k[t[0]] || 0) + '</b></button>'; }).join('') + '</div>';
+    if (!d.ext) {
+      var b = d.balance;
+      h += '<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">' +
+        '<div class="kpi dark"><span>المصاري معه للشركة (كل الوقت)</span><b>' + money(b.owed) + '</b></div>' +
+        '<div class="kpi"><span>بالفترة: حصّل</span><b>' + money(m.collected) + '</b></div>' +
+        '<div class="kpi"><span>بالفترة: أجرته</span><b>' + money(m.fees) + '</b></div>' +
+        '<div class="kpi lav"><span>بالفترة: الصافي للشركة</span><b>' + money(m.net) + '</b></div>' +
+        '<div class="kpi"><span>لسا بده يحصّل (معه هلأ)</span><b>' + money(m.to_collect) + '</b></div>' +
+        '<div class="kpi"><span>سلّم مصاري (مؤكد) · بانتظار</span><b>' + money(b.confirmed) + ' · ' + money(b.pending) + '</b></div>' +
+        '</div><div class="sub">أجرته: ' + money(d.fee) + ' للطلب' + ((d.area_fees || []).length ? ' · مناطق خاصة: ' + d.area_fees.map(function (a) { return esc(a.area) + ' ' + money(a.fee); }).slice(0, 6).join('، ') : '') + '</div>';
+    } else {
+      h += '<div class="kpis" style="grid-template-columns:1fr"><div class="kpi dark"><span>انسلّمت وما حوّلوا مصاريها</span><b>' + money(m.at_ext) + '</b></div></div>';
+    }
+    if ((d.issues || []).length) h += '<h3 style="margin:14px 0 4px">🔎 أخطاء (' + d.issues.length + ')</h3>' + watchHtml(d.issues, '');
+    var list = d.lists[dashState.list] || [];
+    var tl = (TILES.find(function (t) { return t[0] === dashState.list; }) || [])[1] || '';
+    h += '<h3 style="margin:14px 0 4px">' + esc(tl) + ' (' + list.length + ')</h3>';
+    h += list.length ? list.map(function (o) {
+      return '<div class="wl"><div><b>#' + esc(o.order_id) + '</b> — ' + esc(o.name || '') + ' <span class="pill">' + esc(CS[o.cstate] || o.cstate) + '</span>' +
+        (o.late_text ? ' <span class="pill bad">' + esc(o.late_text) + ' · ' + esc(o.dur) + '</span>' : '') +
+        '<div class="sub">' + esc([o.phone, o.area, o.address].filter(Boolean).join(' · ')) + ' · ' + (o.paid ? 'مدفوعة' : money(o.price)) + (o.ext_label ? ' · ميلانو: ' + esc(o.ext_label) : '') + (o.return_reason ? ' · السبب: ' + esc(o.return_reason) : '') + '</div>' +
+        '<div class="ev">' + (o.events || []).map(function (e) { return '🕒 ' + esc(M.when(e.at)) + ' — ' + esc(act(e.action)) + (e.note ? ' (' + esc(e.note) + ')' : '') + ' · ' + esc(e.by || '') + (e.photo_id ? ' · <a href="' + M.photoUrl(e.photo_id) + '" target="_blank" rel="noopener">صورة</a>' : '') + (e.gps ? ' · <a href="' + M.mapUrl(e.gps) + '" target="_blank" rel="noopener">📍</a>' : ''); }).join('<br>') + '</div></div>' +
+        '<div><button class="btn ghost sm" data-tl="' + esc(o.order_id) + '" type="button">السجل</button></div></div>';
+    }).join('') : '<div class="sub" style="padding:10px 0">ما في طلبيات هون</div>';
+    $('mbox').innerHTML = h;
+  }
   /* ---------- النوافذ ---------- */
   function openModal(html) { $('mbox').innerHTML = html; $('modal').classList.remove('hide'); window.scrollTo(0, 0); }
   function closeModal() { $('modal').classList.add('hide'); $('mbox').innerHTML = ''; }
@@ -308,6 +382,7 @@
     openModal(mhead('إعدادات التنبيهات', 'التنبيهات بتوصلك إشعار على جهازك وإيميل، كل تنبيه مرة باليوم') +
       '<div class="frm"><div><label>طلبية جاهزة بالفرع وما انستلمت بعد (ساعات)</label><input id="aReady" type="number" value="' + esc(a.readyHours) + '"></div>' +
       '<div><label>طلبية مع المندوب وما انسلّمت بعد (ساعات)</label><input id="aOut" type="number" value="' + esc(a.outHours) + '"></div>' +
+      '<div><label>مطلوب إرجاعها وما رجعت بعد (ساعات)</label><input id="aRet" type="number" value="' + esc(a.returnHours || 24) + '"></div>' +
       '<div><label>مصاري معه أكثر من (₪)</label><input id="aCash" type="number" value="' + esc(a.cashMax) + '"></div>' +
       '<div><label>مصاري ما تسدّدت بعد (أيام)</label><input id="aDays" type="number" value="' + esc(a.cashDays) + '"></div>' +
       '<div><label>إيميل التنبيهات (فاضي = إيميل صاحب النظام)</label><input id="aMail" type="email" value="' + esc(a.email || '') + '"></div>' +
@@ -407,6 +482,9 @@
     if (t.hasAttribute('data-print')) return window.print();
     if (t.hasAttribute('data-xls')) return exportXlsx();
     if (t.hasAttribute('data-pdf')) return exportPdf();
+    if (t.getAttribute('data-dash')) { dashState.list = 'with'; dashState.period = 'all'; return showDash(t.getAttribute('data-dash'), 'all', 'with'); }
+    if (t.getAttribute('data-dper')) return showDash(dashState.c, t.getAttribute('data-dper'));
+    if (t.getAttribute('data-dl')) { dashState.list = t.getAttribute('data-dl'); return renderDash(); }
     if (t.getAttribute('data-o')) return showOrders(t.getAttribute('data-o'), 'open');
     if (t.getAttribute('data-scope')) return showOrders(t.getAttribute('data-c'), t.getAttribute('data-scope'));
     if (t.getAttribute('data-s')) return showStatement(t.getAttribute('data-s'), 'day');
@@ -456,7 +534,7 @@
       return;
     }
     if (t.id === 'aSave') {
-      try { await api('admin_settings', { alerts: { readyHours: $('aReady').value, outHours: $('aOut').value, cashMax: $('aCash').value, cashDays: $('aDays').value, email: $('aMail').value, startDate: $('aStart').value } }); M.toast('انحفظ ✓'); closeModal(); load(); }
+      try { await api('admin_settings', { alerts: { readyHours: $('aReady').value, outHours: $('aOut').value, returnHours: $('aRet').value, cashMax: $('aCash').value, cashDays: $('aDays').value, email: $('aMail').value, startDate: $('aStart').value } }); M.toast('انحفظ ✓'); closeModal(); load(); }
       catch (er) { guard(er); }
     }
   });

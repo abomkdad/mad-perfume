@@ -94,6 +94,17 @@
   .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 6px;text-align:center}
   .stat span{display:block;font-size:12px;color:var(--muted);font-weight:800}
   .stat b{font-size:22px;font-family:Inter,sans-serif}
+  .scanbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:64px;border:0;border-radius:16px;background:var(--lav);color:#fff;font:inherit;font-weight:900;font-size:19px;margin-bottom:10px;box-shadow:0 4px 14px rgba(142,106,203,.35)}
+  .scan{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
+  .scan .top{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;color:#fff;font-weight:900}
+  .scan .top button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:12px;height:44px;padding:0 16px;font:inherit;font-weight:900}
+  #reader{flex:1;width:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#ccc;font-weight:800}
+  #reader video{width:100%!important;height:100%!important;object-fit:cover}
+  .scan .bottom{background:#fff;padding:14px 14px calc(14px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0}
+  .scan .row2{display:grid;grid-template-columns:1fr auto;gap:8px}
+  .det .l{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-weight:800;font-size:15px}
+  .det .l span{color:var(--muted)}
+  .acts3{display:grid;gap:8px;margin-top:12px}
   .owed{background:var(--ink);color:#fff;border-radius:16px;padding:16px;margin-bottom:10px}
   .owed .t{font-size:14px;color:#cfc6e8;font-weight:700}
   .owed .v{font-size:36px;font-weight:800;font-family:Inter,sans-serif;margin:4px 0}
@@ -119,6 +130,7 @@
     <div class="who" id="who">تطبيق المندوب</div>
   </div>
   <div class="hbtns">
+    <button class="ibtn hide" id="scanHdr" data-scan type="button" aria-label="مسح">📷</button>
     <button class="ibtn hide" id="bellBtn" type="button" aria-label="الإشعارات">🔔<span class="dot hide" id="bellDot"></span></button>
     <button class="ibtn hide" id="refreshBtn" type="button" aria-label="تحديث">⟳</button>
     <button class="ibtn hide" id="logoutBtn" type="button" aria-label="خروج">🚪</button>
@@ -147,6 +159,7 @@
 
     <!-- بالفرع -->
     <div id="tab-branch">
+      <button class="scanbtn" data-scan type="button">📷 امسح ملصق الطلبية</button>
       <div class="branch">
         <div><div class="bn">طلبيات جاهزة للاستلام من</div><div class="bt" id="branchName">الفرع</div><div class="bn" id="prepLine"></div></div>
         <div class="big" id="readyBig">0</div>
@@ -158,6 +171,7 @@
 
     <!-- معي -->
     <div id="tab-with" class="hide">
+      <button class="scanbtn" data-scan type="button">📷 امسح ملصق الطلبية</button>
       <div class="chips" id="withChips"></div>
       <input id="qWith" class="search" placeholder="بحث: اسم، تلفون، مدينة، رقم طلب">
       <div id="listWith"></div>
@@ -165,7 +179,7 @@
 
     <!-- مرتجعات -->
     <div id="tab-ret" class="hide">
-      <div class="notice">المرتجعات اللي معك رجّعها للفرع. <b>الإدارة هي اللي بتسجّل إنها وصلت</b> — وبعدها بتختفي من هون لحالها.</div>
+      <div class="notice">هاي الطلبيات <b>لسا بعهدتك</b>. رجّعها للفرع وسلّمها لموظف الأونلاين — <b>هو اللي بيمسحها ويسجّل رجوعها</b>، وبعدها بتختفي من هون لحالها.</div>
       <div id="listRet"></div>
       <div class="bar"><button class="btn hide" id="retBtn" type="button"></button></div>
     </div>
@@ -200,6 +214,25 @@
   <button type="button" data-tab="money"><span class="ic">💰</span>حسابي</button>
 </nav>
 
+<!-- الماسح -->
+<div id="scanView" class="scan hide">
+  <div class="top"><span>📷 وجّه الكاميرا على الباركود أو رقم الطلبية</span><button id="scanClose" type="button">إغلاق</button></div>
+  <div id="reader">جاري تشغيل الكاميرا…</div>
+  <div class="bottom">
+    <div class="sub" style="margin-bottom:6px">ما زبط المسح؟ اكتب رقم الطلبية أو الباركود:</div>
+    <div class="row2"><input id="scanManual" inputmode="text" autocomplete="off" placeholder="مثلاً 1234567"><button class="btn lav" id="scanGo" type="button" style="width:auto;padding:0 18px">افتح</button></div>
+  </div>
+</div>
+
+<!-- تفاصيل طلبية (بعد المسح) -->
+<div id="ordView" class="sheet hide">
+  <div class="box">
+    <div id="ordBody"></div>
+    <div class="acts3" id="ordActs"></div>
+    <button class="btn ghost" id="ordClose" type="button" style="margin-top:8px">إغلاق</button>
+  </div>
+</div>
+
 <!-- نافذة العمليات -->
 <div id="sheet" class="sheet hide">
   <div class="box">
@@ -228,6 +261,13 @@
       <input id="fAmount" type="number" inputmode="decimal" min="1" step="1">
     </div>
 
+    <div id="shNd" class="hide">
+      <label>شو بدك تعمل فيها؟</label>
+      <div class="seg" id="ndSeg">
+        <button type="button" data-v="retry" class="on">🔁 بجرّب كمان مرة</button>
+        <button type="button" data-v="return">↩️ لازم ترجع للفرع</button>
+      </div>
+    </div>
     <div id="shReasons" class="hide"><label>السبب</label><div class="reasons" id="reasonBtns"></div>
       <input id="fReason" placeholder="أو اكتب السبب" style="margin-top:8px;height:48px;font-size:15px"></div>
 
@@ -255,10 +295,10 @@
   var LS = 'mad_courier_v2';
   var POLL_MS = 45000;
   var REASONS = {
-    postpone: ['الزبون مش بالبيت', 'ما رد على التلفون', 'طلب موعد ثاني', 'ما معه مصاري هلأ'],
-    'return': ['الزبون رفض الطلب', 'ما رد أكثر من مرة', 'عنوان غلط', 'الزبون لغى الطلب']
+    retry: ['الزبون مش بالبيت', 'ما رد على التلفون', 'طلب موعد ثاني', 'ما معه مصاري هلأ'],
+    'return': ['الزبون رفض الطلب', 'الزبون لغى الطلب', 'عنوان غلط', 'ما رد أكثر من مرة']
   };
-  var LABELS = { PREP: 'قيد التجهيز بالفرع', AT_BRANCH: 'جاهزة — خذها', PICKED: 'استلمتها', AT_WAREHOUSE: 'بمستودعي', OUT: 'خرجت للتوصيل', POSTPONED: 'مؤجلة', RETURN_WITH_COURIER: 'مرتجعة — رجّعها للفرع', DELIVERED: 'تم التسليم' };
+  var LABELS = { PREP: 'قيد التجهيز بالفرع', AT_BRANCH: 'جاهزة — خذها', PICKED: 'استلمتها', AT_WAREHOUSE: 'بمستودعي', OUT: 'خرجت للتوصيل', POSTPONED: 'مؤجلة', RETURN_WITH_COURIER: 'لازم ترجع للفرع — بعهدتك', DELIVERED: 'تم التسليم', RETURNED_TO_BRANCH: 'رجعت للفرع ✓' };
   var Q = [], qBusy = false;
   var S = { carrier: '', token: '', label: '', branch: '', orders: [], balance: null, tab: 'branch', sel: {}, rsel: {}, withFilter: 'ALL', period: 'day', busy: false, fresh: {} };
   var ctx = null, photoData = '';
@@ -268,7 +308,7 @@
   /* ---------- الدخول ---------- */
   async function showLogin() {
     $('loginView').classList.remove('hide');
-    ['appView', 'nav', 'bellBtn', 'refreshBtn', 'logoutBtn'].forEach(function (id) { $(id).classList.add('hide'); });
+    ['appView', 'nav', 'scanHdr', 'bellBtn', 'refreshBtn', 'logoutBtn'].forEach(function (id) { $(id).classList.add('hide'); });
     $('who').textContent = 'تطبيق المندوب';
     var sel = $('cSel');
     sel.innerHTML = '<option value="">جاري التحميل…</option>';
@@ -303,7 +343,7 @@
   }
   function startApp(fresh) {
     $('loginView').classList.add('hide');
-    ['appView', 'nav', 'bellBtn', 'refreshBtn', 'logoutBtn'].forEach(function (id) { $(id).classList.remove('hide'); });
+    ['appView', 'nav', 'scanHdr', 'bellBtn', 'refreshBtn', 'logoutBtn'].forEach(function (id) { $(id).classList.remove('hide'); });
     $('who').textContent = S.label;
     M.idbSet('courier', { role: 'courier', carrier: S.carrier, token: S.token });
     loadQueue().then(function () { if (Q.length) runQueue(); });
@@ -396,19 +436,11 @@
   function withActions(o) {
     if (pendingFor(o.order_id)) return '<div class="lock">⏳ العملية محفوظة عالجهاز وبتنبعت أول ما يرجع النت</div>';
     var id = esc(o.order_id), h = '<div class="acts">';
-    if (o.cstate === 'OUT' || o.cstate === 'PICKED') {
-      h += '<button class="btn ok full" data-a="deliver" data-id="' + id + '" type="button">📷 سلّمت للزبون</button>';
-      h += '<button class="btn sm warn" data-a="postpone" data-id="' + id + '" type="button">تأجيل</button>';
-      h += '<button class="btn sm bad" data-a="return" data-id="' + id + '" type="button">مرتجع</button>';
-      h += '<button class="btn sm soft full" data-a="toWarehouse" data-id="' + id + '" type="button">📦 رجّعتها لمستودعي</button>';
-    } else if (o.cstate === 'AT_WAREHOUSE') {
-      h += '<button class="btn full" data-a="toOut" data-id="' + id + '" type="button">🚚 طلّعتها للتوصيل</button>';
-      h += '<button class="btn ok sm" data-a="deliver" data-id="' + id + '" type="button">📷 سلّمت</button>';
-      h += '<button class="btn sm bad" data-a="return" data-id="' + id + '" type="button">مرتجع</button>';
-    } else if (o.cstate === 'POSTPONED') {
-      h += '<button class="btn full" data-a="toOut" data-id="' + id + '" type="button">🚚 طلّعتها للتوصيل</button>';
-      h += '<button class="btn sm soft" data-a="toWarehouse" data-id="' + id + '" type="button">📦 لمستودعي</button>';
-      h += '<button class="btn sm bad" data-a="return" data-id="' + id + '" type="button">مرتجع</button>';
+    if (o.cstate === 'OUT' || o.cstate === 'PICKED' || o.cstate === 'AT_WAREHOUSE' || o.cstate === 'POSTPONED') {
+      h += '<button class="btn ok sm" data-a="deliver" data-id="' + id + '" type="button">✅ سلّمت</button>';
+      h += '<button class="btn sm bad" data-a="nd" data-id="' + id + '" type="button">❌ لم يتم التسليم</button>';
+      if (o.cstate === 'OUT' || o.cstate === 'PICKED') h += '<button class="btn sm soft full" data-a="toWarehouse" data-id="' + id + '" type="button">📦 رجّعتها لمستودعي</button>';
+      else h += '<button class="btn sm soft full" data-a="toOut" data-id="' + id + '" type="button">🚚 طلّعتها للتوصيل</button>';
     }
     return h + '</div>';
   }
@@ -433,7 +465,7 @@
     }).join('') : '<div class="card empty">ما في طلبيات إلك بالفرع هلأ 👌</div>';
     var nSel = Object.keys(S.sel).length;
     $('pickBtn').classList.toggle('hide', !nSel);
-    $('pickBtn').textContent = '📷 استلمت ' + nSel + ' طلبية — صوّر البضاعة';
+    $('pickBtn').textContent = '✅ استلمت ' + nSel + ' طلبية من الفرع';
 
     var counts = { ALL: mine.length };
     mine.forEach(function (o) { counts[o.cstate] = (counts[o.cstate] || 0) + 1; });
@@ -446,7 +478,8 @@
 
     $('listRet').innerHTML = rets.length ? rets.map(function (o) {
       return '<div class="card order">' + head(o) +
-        (o.return_reason ? '<div class="prod">السبب: ' + esc(o.return_reason) + '</div>' : '') + '</div>';
+        (o.return_reason ? '<div class="prod">السبب: ' + esc(o.return_reason) + '</div>' : '') +
+        '<div class="acts"><button class="btn sm soft full" data-a="toOut" data-id="' + esc(o.order_id) + '" type="button">🔁 الزبون رجع بدها — طلّعتها للتوصيل</button></div></div>';
     }).join('') : '<div class="card empty">ما معك مرتجعات 👌</div>';
     $('retBtn').classList.add('hide');
 
@@ -507,7 +540,9 @@
     $('shMoney').classList.toggle('hide', c.kind !== 'deliver');
     $('shAmount').classList.toggle('hide', c.kind !== 'cash');
     $('shReasons').classList.toggle('hide', !c.reasons);
-    $('photoLabel').textContent = c.photo === 'required' ? 'صورة (إجباري)' : 'صورة (اختياري)';
+    $('shNd').classList.toggle('hide', c.kind !== 'not_delivered');
+    document.querySelectorAll('#ndSeg button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === 'retry'); });
+    $('photoLabel').textContent = 'صورة (اختياري)';
     $('shOk').className = 'btn ' + ({ 'return': 'bad', postpone: 'warn', deliver: 'ok' }[c.kind] || 'lav');
     $('shOk').disabled = false; $('shOk').textContent = 'تأكيد';
     document.querySelectorAll('#destSeg button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === 'OUT'); });
@@ -518,20 +553,19 @@
       $('mNetLabel').textContent = o.net >= 0 ? 'الصافي للشركة' : 'الشركة بتدفعلك';
       $('mNet').textContent = money(Math.abs(o.net));
     }
-    $('reasonBtns').innerHTML = (c.reasons || []).map(function (r) { return '<button type="button">' + esc(r) + '</button>'; }).join('');
+    setReasons(c.reasons || []);
     $('sheet').classList.remove('hide');
-    if (c.photo === 'required') setTimeout(function () { $('camInput').click(); }, 60);
   }
+  function setReasons(list) { $('reasonBtns').innerHTML = list.map(function (r) { return '<button type="button">' + esc(r) + '</button>'; }).join(''); $('fReason').value = ''; }
   function closeSheet() { $('sheet').classList.add('hide'); ctx = null; }
 
   async function confirmSheet() {
     var c = ctx; if (!c) return;
-    if (c.photo === 'required' && !photoData) { M.toast('لازم تصوّر أول', 'warn'); $('camInput').click(); return; }
     var data = { photo: photoData || '', note: $('fNote').value.trim() };
     if (c.reasons) { data.reason = $('fReason').value.trim(); if (!data.reason) return M.toast('اختار السبب', 'warn'); }
     if (c.kind === 'cash') { data.amount = num($('fAmount').value); if (!(data.amount > 0)) return M.toast('اكتب المبلغ', 'warn'); }
     if (c.kind === 'pickup') { data.order_ids = c.ids; var on = document.querySelector('#destSeg button.on'); data.dest = on ? on.getAttribute('data-v') : 'OUT'; }
-    if (c.kind === 'branch_return') data.order_ids = c.ids;
+    if (c.kind === 'not_delivered') { var nd = document.querySelector('#ndSeg button.on'); data.need_return = !!(nd && nd.getAttribute('data-v') === 'return'); }
     if (c.order) data.order_id = c.order.order_id;
     $('shOk').disabled = true; $('shOk').textContent = 'جاري الحفظ…';
     data.gps = await M.gps();
@@ -546,7 +580,7 @@
     var c = item.kind;
     if (r && r.duplicate) return;
     if (c === 'pickup') { S.sel = {}; report(r, 'تم استلام'); }
-    else if (c === 'branch_return') { S.rsel = {}; report(r, 'تم تسليم المرتجعات'); }
+    else if (c === 'not_delivered') M.toast(r.need_return ? 'انسجل: لازم ترجع للفرع — بتظل بعهدتك لحد ما موظف الأونلاين يستلمها' : 'انسجل: لم يتم التسليم — بتظل معك', 'warn');
     else if (c === 'deliver') M.toast('تم التسليم ✓ صافي للشركة ' + money(r.net));
     else if (c === 'cash') M.toast('تم — بانتظار تأكيد الإدارة');
     else if (c === 'move') M.toast(item.data.to === 'OUT' ? 'خرجت للتوصيل ✓' : 'بمستودعك ✓');
@@ -628,21 +662,97 @@
   $('pickBtn').addEventListener('click', function () {
     var ids = Object.keys(S.sel); if (!ids.length) return;
     var cash = ids.reduce(function (s, id) { var o = findO(id); return s + (o ? num(o.collect) : 0); }, 0);
-    openSheet({ kind: 'pickup', ids: ids, photo: 'required', title: 'استلام ' + ids.length + ' طلبية من ' + (S.branch || 'الفرع'), sub: 'صوّر كل البضاعة اللي استلمتها · للتحصيل منهم: ' + money(cash) });
+    openSheet({ kind: 'pickup', ids: ids, photo: 'optional', title: 'استلمت ' + ids.length + ' طلبية من ' + (S.branch || 'الفرع'), sub: 'للتحصيل منهم: ' + money(cash) });
   });
-  $('retBtn').addEventListener('click', function () {
-    var ids = Object.keys(S.rsel); if (!ids.length) return;
-    openSheet({ kind: 'branch_return', ids: ids, photo: 'required', title: 'تسليم ' + ids.length + ' مرتجع للفرع', sub: 'صوّر المرتجعات وانت مسلّمها' });
-  });
-  $('listWith').addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-a]'); if (!b) return;
-    var o = findO(b.getAttribute('data-id')); if (!o) return;
-    var a = b.getAttribute('data-a');
-    if (a === 'deliver') openSheet({ kind: 'deliver', order: o, photo: 'required', title: 'تسليم #' + o.order_id, sub: (o.name || '') + ' — صوّر الطلب وانت مسلّمه' });
-    else if (a === 'postpone') openSheet({ kind: 'postpone', order: o, photo: 'optional', reasons: REASONS.postpone, title: 'تأجيل #' + o.order_id, sub: o.name || '' });
-    else if (a === 'return') openSheet({ kind: 'return', order: o, photo: 'required', reasons: REASONS['return'], title: 'مرتجع #' + o.order_id, sub: (o.name || '') + ' — صوّر الطلب المرتجع' });
+  function doAction(a, o) {
+    if (a === 'deliver') openSheet({ kind: 'deliver', order: o, photo: 'optional', title: 'سلّمت #' + o.order_id + ' للزبون', sub: o.name || '' });
+    else if (a === 'nd') openSheet({ kind: 'not_delivered', order: o, photo: 'optional', reasons: REASONS.retry, title: 'لم يتم تسليم #' + o.order_id, sub: (o.name || '') + ' — الطلبية بتظل بعهدتك' });
+    else if (a === 'pickup') openSheet({ kind: 'pickup', ids: [o.order_id], photo: 'optional', title: 'استلمت #' + o.order_id + ' من ' + (S.branch || 'الفرع'), sub: (o.name || '') + (o.paid ? ' · مدفوعة' : ' · للتحصيل ' + money(o.collect)) });
     else if (a === 'toOut') quickMove(o.order_id, 'OUT');
     else if (a === 'toWarehouse') quickMove(o.order_id, 'WAREHOUSE');
+  }
+  function onListAction(e) {
+    var b = e.target.closest('button[data-a]'); if (!b) return;
+    var o = findO(b.getAttribute('data-id')); if (!o) return;
+    doAction(b.getAttribute('data-a'), o);
+  }
+  $('listWith').addEventListener('click', onListAction);
+  $('listRet').addEventListener('click', onListAction);
+  $('ndSeg').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#ndSeg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    setReasons(b.getAttribute('data-v') === 'return' ? REASONS['return'] : REASONS.retry);
+  });
+
+  /* ---------- الماسح: الكاميرا بتقرا الباركود/الرقم وبتفتح الطلبية ---------- */
+  var scanner = null, scanBusy = false;
+  async function openScanner() {
+    $('scanView').classList.remove('hide'); $('scanManual').value = '';
+    $('reader').textContent = 'جاري تشغيل الكاميرا…';
+    try {
+      if (!window.Html5Qrcode) await M.loadScript('https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js');
+      $('reader').textContent = '';
+      scanner = new Html5Qrcode('reader', { verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+      await scanner.start({ facingMode: 'environment' }, { fps: 12, qrbox: function (w, h) { return { width: Math.round(w * 0.85), height: Math.round(Math.min(h * 0.45, w * 0.6)) }; } },
+        function (text) { onCode(text); }, function () {});
+    } catch (e) {
+      $('reader').innerHTML = '<div style="padding:20px;text-align:center;line-height:1.7">ما قدرنا نفتح الكاميرا 📷<br><span style="font-size:13px">اسمح للموقع يستخدم الكاميرا من إعدادات المتصفح، أو اكتب الرقم تحت.</span></div>';
+    }
+  }
+  async function closeScanner() {
+    $('scanView').classList.add('hide');
+    try { if (scanner) { if (scanner.isScanning) await scanner.stop(); scanner.clear(); } } catch (e) {}
+    scanner = null;
+  }
+  function norm(v) { return String(v || '').replace(/^'/, '').trim().toLowerCase(); }
+  async function onCode(text) {
+    var code = String(text || '').trim();
+    if (!code || scanBusy) return;
+    scanBusy = true;
+    try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {}
+    try {
+      var n = norm(code), d = n.replace(/\D/g, '');
+      var o = S.orders.find(function (x) { return norm(x.order_id) === n || (x.barcode && norm(x.barcode) === n) || (d.length >= 5 && (norm(x.order_id) === d || norm(x.barcode).replace(/\D/g, '') === d)); });
+      if (!o) {
+        $('reader').insertAdjacentHTML('beforeend', '');
+        o = await api('find', { code: code });
+      }
+      await closeScanner();
+      openOrder(o);
+    } catch (e) {
+      M.toast(e.message || 'ما لقينا الطلبية', 'err');
+    } finally { setTimeout(function () { scanBusy = false; }, 1200); }
+  }
+  function openOrder(o) {
+    var cur = findO(o.order_id) || o;
+    var l = function (k, v) { return v ? '<div class="l"><span>' + k + '</span><b>' + esc(v) + '</b></div>' : ''; };
+    $('ordBody').innerHTML = '<h2 style="margin:0">' + esc(cur.name || '-') + '</h2><div class="sub" style="direction:ltr;text-align:right">#' + esc(cur.order_id) + '</div>' +
+      stateTag(cur) + ' ' + moneyTag(cur) +
+      '<div class="det" style="margin-top:10px">' + l('العنوان', [cur.area, cur.address].filter(Boolean).join(' - ')) + l('التلفون', cur.phone) + l('المنتجات', cur.products) +
+      (cur.paid ? l('الدفع', 'مدفوعة ✓ — ما بتحصّل إشي') : l('للتحصيل', money(cur.collect))) + l('أجرتك', money(cur.fee)) + '</div>' + contactLinks(cur, true);
+    var a = '', id = esc(cur.order_id);
+    if (pendingFor(cur.order_id)) a = '<div class="lock">⏳ في عملية محفوظة عالجهاز لهالطلبية — بتنبعت أول ما يرجع النت</div>';
+    else if (cur.cstate === 'AT_BRANCH' || cur.cstate === 'PREP') a = '<button class="btn lav" data-oa="pickup" data-id="' + id + '" type="button">✅ استلمتها من الفرع</button>';
+    else if (['OUT', 'PICKED', 'AT_WAREHOUSE', 'POSTPONED'].indexOf(cur.cstate) !== -1) a = '<button class="btn ok" data-oa="deliver" data-id="' + id + '" type="button">✅ سلّمتها للزبون</button><button class="btn bad" data-oa="nd" data-id="' + id + '" type="button">❌ لم يتم التسليم</button>';
+    else if (cur.cstate === 'RETURN_WITH_COURIER') a = '<div class="notice">بعهدتك لحد ما موظف الأونلاين يستلمها ويسجّل رجوعها.</div><button class="btn soft" data-oa="toOut" data-id="' + id + '" type="button">🔁 الزبون رجع بدها — طلّعتها للتوصيل</button>';
+    else if (cur.cstate === 'DELIVERED') a = '<div class="notice">انسلّمت ✓</div>';
+    else a = '<div class="notice">' + esc(cur.cstate_label || cur.cstate) + '</div>';
+    a += '<button class="btn ghost" data-oscan type="button">📷 امسح طلبية ثانية</button>';
+    $('ordActs').innerHTML = a;
+    $('ordView').classList.remove('hide');
+    S.ordShown = cur;
+  }
+  function closeOrder() { $('ordView').classList.add('hide'); S.ordShown = null; }
+  document.addEventListener('click', function (e) { if (e.target.closest('[data-scan]')) openScanner(); });
+  $('scanClose').addEventListener('click', closeScanner);
+  $('scanGo').addEventListener('click', function () { var v = $('scanManual').value.trim(); if (v) onCode(v); else M.toast('اكتب الرقم', 'warn'); });
+  $('scanManual').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('scanGo').click(); });
+  $('ordClose').addEventListener('click', closeOrder);
+  $('ordActs').addEventListener('click', function (e) {
+    if (e.target.closest('[data-oscan]')) { closeOrder(); openScanner(); return; }
+    var b = e.target.closest('[data-oa]'); if (!b) return;
+    var o = S.ordShown; closeOrder();
+    if (o) doAction(b.getAttribute('data-oa'), o);
   });
   $('cashBtn').addEventListener('click', function () {
     openSheet({ kind: 'cash', photo: 'optional', title: 'سلّمت مصاري للشركة', sub: 'الإدارة لازم تأكد الاستلام قبل ما ينخصم من حسابك' });
