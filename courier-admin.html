@@ -101,7 +101,7 @@
   <div class="grid" id="couriers"></div>
   <div class="grid" style="margin-top:12px">
     <div class="card"><div class="ctitle"><h2>💵 مصاري بانتظار تأكيدك</h2></div><div id="cashList"></div></div>
-    <div class="card"><div class="ctitle"><h2>↩️ مرتجعات بانتظار تأكيد الفرع</h2></div><div id="retList"></div></div>
+    <div class="card"><div class="ctitle"><div><h2>↩️ مرتجعات برّا</h2><div class="sub">بس إنت بتسجّل إنها وصلت الفرع</div></div></div><div id="retList"></div></div>
     <div class="card alerts"><div class="ctitle"><h2>⚠️ تنبيهات</h2></div><div id="alertList"></div></div>
   </div>
 </main>
@@ -116,9 +116,10 @@
   var M = window.MAD, $ = M.$, esc = M.esc, money = M.money;
   var LS = 'mad_courier_admin_v1';
   var S = { token: '', data: null };
-  var CS = { PREP: 'قيد التجهيز', AT_BRANCH: 'جاهزة بالفرع', PICKED: 'استلمها', AT_WAREHOUSE: 'بمستودعه', OUT: 'خرجت للتوصيل', DELIVERED: 'تم التسليم', POSTPONED: 'مؤجلة', RETURN_WITH_COURIER: 'مرتجعة معه', RETURNED_TO_BRANCH: 'رجعت للفرع' };
-  var ACT = { PICKUP: 'استلام من الفرع', OUT: 'خرجت للتوصيل', TO_WAREHOUSE: 'لمستودع المندوب', DELIVERED: 'تسليم للزبون', POSTPONED: 'تأجيل', RETURNED: 'مرتجع', RETURNED_TO_BRANCH: 'رجّعها للفرع', RETURN_CONFIRMED: 'الإدارة أكدت المرتجع', LOGIN: 'دخول', ADMIN_LOGIN: 'دخول الإدارة', ADMIN_SETTINGS: 'تعديل إعدادات', ADMIN_ALERTS: 'تعديل التنبيهات', PIN_RESET: 'تغيير رمز', CASH_SUBMIT: 'سلّم مصاري', CASH_CONFIRMED: 'تأكيد استلام مصاري', CASH_REJECTED: 'رفض مصاري' };
+  var CS = { PREP: 'قيد التجهيز', AT_BRANCH: 'جاهزة بالفرع', PICKED: 'استلمها', AT_WAREHOUSE: 'بمستودعه', OUT: 'خرجت للتوصيل', DELIVERED: 'تم التسليم', POSTPONED: 'مؤجلة', RETURN_WITH_COURIER: 'مرتجعة معه', RETURNED_TO_BRANCH: 'رجعت للفرع', CANCELED: 'ملغية' };
+  var ACT = { PICKUP: 'استلام من الفرع', OUT: 'خرجت للتوصيل', TO_WAREHOUSE: 'لمستودع المندوب', DELIVERED: 'تسليم للزبون', POSTPONED: 'تأجيل', RETURNED: 'مرتجع', RETURNED_TO_BRANCH: 'رجّعها للفرع', RETURN_CONFIRMED: 'الإدارة أكدت المرتجع', RETURN_RECEIVED: 'الإدارة سجّلت وصول المرتجع للفرع', LOGIN: 'دخول', ADMIN_LOGIN: 'دخول الإدارة', ADMIN_SETTINGS: 'تعديل إعدادات', ADMIN_ALERTS: 'تعديل التنبيهات', PIN_RESET: 'تغيير رمز', CASH_SUBMIT: 'سلّم مصاري', CASH_CONFIRMED: 'تأكيد استلام مصاري', CASH_REJECTED: 'رفض مصاري' };
 
+  function act(a) { a = String(a || ''); return ACT[a] || (a.indexOf('EXT:') === 0 ? 'ميلانو: تحديث حالة' : a); }
   function api(op, data, t) { return M.api(Object.assign({ op: op, token: S.token }, data || {}), t); }
   function guard(e) { if (e.auth) { logout(); } M.toast(e.message, 'err'); }
 
@@ -168,6 +169,26 @@
           '<button class="btn sm" data-s="' + esc(c.carrier) + '" type="button">🧾 كشف حساب</button>' +
           '<button class="btn ghost sm" data-e="' + esc(c.carrier) + '" type="button">⚙️ إعدادات / رمز</button>' +
         '</div></div>';
+    }).join('') + (d.ext || []).map(function (c) {
+      if (c.error) return '<div class="card"><h2>' + esc(c.label) + '</h2><div class="sub">ما قدرنا نقرأ حالتهم: ' + esc(c.error) + '</div></div>';
+      var k = c.counts;
+      return '<div class="card">' +
+        '<div class="ctitle"><div><h2>' + esc(c.label) + ' <span class="pill">تطبيقهم الرسمي</span></h2><div class="sub">الحالة بتنقرأ من ميلانو تلقائياً كل 10 دقايق · آخر قراءة ' + esc(M.when(c.last_sync) || '—') + (c.sync_errors ? ' · <span class="pill bad">خطأ بالقراءة</span>' : '') + '</div></div>' +
+        '<span class="pill' + (c.money_at_ext > 0 ? ' warn' : ' ok') + '">مصاري عندهم ' + money(c.money_at_ext) + '</span></div>' +
+        '<div class="kpis">' +
+          '<div class="kpi"><span>جاهزة بالفرع</span><b>' + k.AT_BRANCH + '</b></div>' +
+          '<div class="kpi dark"><span>معهم بضاعة</span><b>' + c.with_courier + '</b></div>' +
+          '<div class="kpi lav"><span>سلّموا اليوم</span><b>' + c.today.delivered + '</b></div>' +
+        '</div>' +
+        '<div class="line"><span>استلموا اليوم (من تطبيقهم)</span><b>' + c.today.picked + '</b></div>' +
+        '<div class="line"><span>خرجت للتوصيل · بمستودعهم · مؤجلة</span><b>' + (k.OUT + k.PICKED) + ' · ' + k.AT_WAREHOUSE + ' · ' + k.POSTPONED + '</b></div>' +
+        '<div class="line"><span>قيمة البضاعة معهم</span><b>' + money(c.goods_value) + '</b></div>' +
+        '<div class="line"><span>انسلّمت وما حوّلوا مصاريها</span><b>' + c.money_orders + ' طلبية · ' + money(c.money_at_ext) + '</b></div>' +
+        '<div class="line"><span>مرتجعات معهم</span><b>' + k.RETURN_WITH_COURIER + '</b></div>' +
+        '<div class="acts">' +
+          '<button class="btn lav sm" data-o="' + esc(c.carrier) + '" type="button">📦 الطلبيات والحالات</button>' +
+          '<button class="btn ghost sm" data-msync type="button">🔄 حدّث من ميلانو هلّق</button>' +
+        '</div></div>';
     }).join('');
     $('cashList').innerHTML = d.pending_cash.length ? d.pending_cash.map(function (x) {
       var lbl = (d.couriers.find(function (c) { return c.carrier === x.carrier; }) || {}).label || x.carrier;
@@ -176,10 +197,12 @@
         '<div style="display:flex;gap:6px"><button class="btn ok sm" data-cc="' + esc(x.cash_id) + '" type="button">✓ استلمت</button><button class="btn bad sm" data-cr="' + esc(x.cash_id) + '" type="button">رفض</button></div></div>';
     }).join('') : '<div class="sub">ما في</div>';
     $('retList').innerHTML = d.pending_returns.length ? d.pending_returns.map(function (x) {
-      var lbl = (d.couriers.find(function (c) { return c.carrier === x.carrier; }) || {}).label || x.carrier;
-      return '<div class="line" style="align-items:center"><div><b>#' + esc(x.order_id) + '</b> — ' + esc(lbl) + '<div class="sub">' + esc(M.when(x.at)) + '</div></div>' +
-        '<div style="display:flex;gap:6px"><button class="btn ghost sm" data-tl="' + esc(x.order_id) + '" type="button">السجل</button><button class="btn ok sm" data-rc="' + esc(x.order_id) + '" type="button">✓ وصل الفرع</button></div></div>';
-    }).join('') : '<div class="sub">ما في</div>';
+      return '<div class="line" style="align-items:center"><div><b>#' + esc(x.order_id) + '</b> — ' + esc(x.label || x.carrier) +
+        (x.courier_says_back ? ' <span class="pill warn">' + (x.ext_state ? 'ميلانو بيقول رجّعها' : 'بيقول رجّعها') + '</span>' : '') +
+        '<div class="sub">' + esc([x.customer, x.area, x.price ? money(x.price) : ''].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="sub">' + esc([M.when(x.at), x.reason, x.ext_label].filter(Boolean).join(' · ')) + '</div></div>' +
+        '<div style="display:flex;gap:6px"><button class="btn ghost sm" data-tl="' + esc(x.order_id) + '" type="button">السجل</button><button class="btn ok sm" data-rc="' + esc(x.order_id) + '" type="button">✓ وصلت الفرع</button></div></div>';
+    }).join('') : '<div class="sub">ما في مرتجعات برّا ✓</div>';
     $('alertList').innerHTML = d.alerts.length ? d.alerts.map(function (a) {
       return '<div class="a"><span class="pill ' + (a.kind === 'cash' ? 'warn' : 'bad') + '">' + (a.kind === 'cash' ? 'مصاري' : 'تأخير') + '</span><span>' + esc(a.text) + '</span></div>';
     }).join('') : '<div class="sub">كل إشي تمام ✓</div>';
@@ -192,14 +215,15 @@
     return '<div class="ctitle"><div><h2>' + esc(title) + '</h2><div class="sub">' + (sub || '') + '</div></div>' +
       '<div class="noprint" style="display:flex;gap:6px"><button class="btn ghost sm" data-print type="button">🖨️ طباعة</button><button class="btn sm" data-close type="button">إغلاق</button></div></div>';
   }
-  function labelOf(c) { return (S.data.couriers.find(function (x) { return x.carrier === c; }) || {}).label || c; }
+  function labelOf(c) { return (S.data.couriers.concat(S.data.ext || []).find(function (x) { return x.carrier === c; }) || {}).label || c; }
+  function isExt(c) { return (S.data.ext || []).some(function (x) { return x.carrier === c; }); }
   function photosHtml(events) {
     var ph = (events || []).filter(function (e) { return e.photo_id || e.gps; });
     if (!ph.length) return '<span class="muted">—</span>';
     return '<div class="thumbs">' + ph.map(function (e) {
       return '<a href="' + (e.photo_id ? M.photoUrl(e.photo_id) : M.mapUrl(e.gps)) + '" target="_blank" rel="noopener">' +
         (e.photo_id ? '<img loading="lazy" src="' + M.thumbUrl(e.photo_id) + '" alt="">' : '<div style="height:64px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px">📍</div>') +
-        esc(ACT[e.action] || e.action) + '</a>' + (e.photo_id && e.gps ? '' : '');
+        esc(act(e.action)) + '</a>' + (e.photo_id && e.gps ? '' : '');
     }).join('') + '</div>';
   }
   async function showOrders(c, scope) {
@@ -212,8 +236,8 @@
         (list.length ? list.map(function (o) {
           return '<tr><td><b>#' + esc(o.order_id) + '</b><div class="sub">' + esc(M.when(o.created_at)) + '</div></td>' +
             '<td>' + esc(o.name || '') + '<div class="sub">' + esc([o.area, o.address].filter(Boolean).join(' - ')) + '</div></td>' +
-            '<td><span class="pill">' + esc(CS[o.cstate] || o.cstate) + '</span>' + (o.return_reason ? '<div class="sub">' + esc(o.return_reason) + '</div>' : '') + '</td>' +
-            '<td>' + (o.paid ? '<span class="pill ok">مدفوع</span>' : '<b>' + money(o.collect) + '</b>') + '<div class="sub">أجرة ' + money(o.fee) + '</div></td>' +
+            '<td><span class="pill">' + esc(CS[o.cstate] || o.cstate) + '</span>' + (o.ext_label ? '<div class="sub">ميلانو: ' + esc(o.ext_label) + '</div>' : '') + (o.driver ? '<div class="sub">🚚 ' + esc(o.driver) + '</div>' : '') + (o.return_reason ? '<div class="sub">' + esc(o.return_reason) + '</div>' : '') + '</td>' +
+            '<td>' + (o.paid ? '<span class="pill ok">مدفوع</span>' : '<b>' + money(o.price) + '</b>') + (isExt(c) ? '' : '<div class="sub">أجرة ' + money(o.fee) + '</div>') + '</td>' +
             '<td>' + photosHtml(o.events) + '</td>' +
             '<td><button class="btn ghost sm" data-tl="' + esc(o.order_id) + '" type="button">السجل</button></td></tr>';
         }).join('') : '<tr><td colspan="6" class="sub">ما في طلبيات</td></tr>') + '</tbody></table></div>';
@@ -227,7 +251,7 @@
       $('mbox').innerHTML = mhead('سجل الطلب #' + id, 'كل عملية: مين عملها، إيمت، وين، والصورة') +
         '<div class="scroll"><table><thead><tr><th>الوقت</th><th>العملية</th><th>مين</th><th>مبالغ</th><th>الموقع</th><th>الصورة</th><th>ملاحظة</th></tr></thead><tbody>' +
         (rows.length ? rows.map(function (r) {
-          return '<tr><td>' + esc(M.when(r.at)) + '</td><td>' + esc(ACT[r.action] || r.action) + '</td><td>' + esc(r.by) + '</td>' +
+          return '<tr><td>' + esc(M.when(r.at)) + '</td><td>' + esc(act(r.action)) + '</td><td>' + esc(r.by) + '</td>' +
             '<td>' + (r.collected !== '' && r.collected != null ? 'حصّل ' + money(r.collected) + '<br>أجرة ' + money(r.fee) + '<br>صافي ' + money(r.net) : '') + '</td>' +
             '<td>' + (r.gps ? '<a href="' + M.mapUrl(r.gps) + '" target="_blank" rel="noopener">📍 خريطة</a><div class="sub">±' + esc(r.gps_acc) + 'م</div>' : '<span class="muted">بدون</span>') + '</td>' +
             '<td>' + (r.photo_id ? '<a href="' + M.photoUrl(r.photo_id) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + M.thumbUrl(r.photo_id) + '" style="width:90px;height:90px;object-fit:cover;border-radius:8px" alt=""></a>' : '') + '</td>' +
@@ -297,7 +321,7 @@
       $('mbox').innerHTML = mhead('سجل العمليات', 'آخر 300 عملية — ما في عملية بتنحذف أو بتتعدّل') +
         '<div class="scroll"><table><thead><tr><th>الوقت</th><th>مين</th><th>العملية</th><th>الطلب</th><th>مبلغ</th><th>موقع</th><th>صورة</th><th>ملاحظة</th></tr></thead><tbody>' +
         rows.map(function (r) {
-          return '<tr><td>' + esc(M.when(r.at)) + '</td><td>' + esc(r.by) + '</td><td>' + esc(ACT[r.action] || r.action) + '</td><td>' + (r.order_id ? '<a href="#" data-tl="' + esc(r.order_id) + '">#' + esc(r.order_id) + '</a>' : '') + '</td>' +
+          return '<tr><td>' + esc(M.when(r.at)) + '</td><td>' + esc(r.by) + '</td><td>' + esc(act(r.action)) + '</td><td>' + (r.order_id ? '<a href="#" data-tl="' + esc(r.order_id) + '">#' + esc(r.order_id) + '</a>' : '') + '</td>' +
             '<td>' + (r.collected !== '' && r.collected != null ? money(r.collected) : '') + '</td><td>' + (r.gps ? '<a href="' + M.mapUrl(r.gps) + '" target="_blank" rel="noopener">📍</a>' : '') + '</td>' +
             '<td>' + (r.photo_id ? '<a href="' + M.photoUrl(r.photo_id) + '" target="_blank" rel="noopener">📷</a>' : '') + '</td><td class="sub">' + esc(String(r.note || '').slice(0, 120)) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
@@ -398,8 +422,14 @@
       return;
     }
     if (t.getAttribute('data-rc')) {
+      if (!confirm('المرتجع #' + t.getAttribute('data-rc') + ' وصل الفرع فعلياً وشفته؟')) return;
       t.disabled = true;
-      try { await api('admin_confirm_return', { order_ids: [t.getAttribute('data-rc')] }); M.toast('تم ✓'); load(); } catch (er) { guard(er); t.disabled = false; }
+      try { var rr = await api('admin_return_received', { order_ids: [t.getAttribute('data-rc')] }); if (rr.errors && rr.errors.length) M.toast(rr.errors[0].error, 'err'); else M.toast('انسجّل: المرتجع وصل الفرع ✓'); load(); } catch (er) { guard(er); t.disabled = false; }
+      return;
+    }
+    if (t.hasAttribute('data-msync')) {
+      t.disabled = true; t.textContent = '⏳ عم نقرأ من ميلانو…';
+      try { var ms = await api('admin_milan_sync', {}, 120000); M.toast('ميلانو: ' + ms.tracked + ' طلبية، تغيّر ' + ms.changed + (ms.errors ? ' · في خطأ بالقراءة' : '')); load(); } catch (er) { guard(er); t.disabled = false; }
       return;
     }
     if (t.id === 'sSave') {

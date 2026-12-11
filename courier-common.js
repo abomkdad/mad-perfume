@@ -3,6 +3,22 @@
   'use strict';
   var API_URL = 'https://script.google.com/macros/s/AKfycbzy-fmEXBzIzAslvyvJdbSpdfxVeM2f_ZEI2YoV-I1pEs1XE6GJTwPmgW4uH4XinDMl7Q/exec';
   var M = {};
+  /* وضع التجربة: الرابط فيه ?sandbox=… ← كل إشي بيروح لنسخة تجربة من الجدول (مش الطلبيات الحقيقية) */
+  var SB = (function () {
+    try {
+      var q = new URLSearchParams(location.search).get('sandbox');
+      if (q) sessionStorage.setItem('mad_sb', q);
+      return q || sessionStorage.getItem('mad_sb') || '';
+    } catch (e) { return ''; }
+  })();
+  M.sandbox = SB;
+  var K = function (k) { return SB ? 'sb_' + k : k; };
+  if (SB) document.addEventListener('DOMContentLoaded', function () {
+    var b = document.createElement('div');
+    b.textContent = '🧪 وضع تجربة — طلبيات تجريبية مش حقيقية';
+    b.style.cssText = 'position:sticky;top:0;z-index:999;background:#f59e0b;color:#111;text-align:center;font:700 13px Tajawal,sans-serif;padding:6px';
+    document.body.insertBefore(b, document.body.firstChild);
+  });
 
   M.$ = function (id) { return document.getElementById(id); };
   M.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -31,7 +47,7 @@
     var ctl = window.AbortController ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs || 60000) : null;
     try {
-      var r = await fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'courier' }, body)), signal: ctl ? ctl.signal : undefined });
+      var r = await fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'courier' }, SB ? { sandbox: SB } : {}, body)), signal: ctl ? ctl.signal : undefined });
       var txt = await r.text(), j;
       try { j = JSON.parse(txt); } catch (e) { throw new Error('رد غير مفهوم من النظام — جرّب مرة ثانية'); }
       if (!j || !j.ok) {
@@ -50,6 +66,7 @@
 
   /* تخزين صغير للـ Service Worker (الجلسة عشان يجيب نص الإشعار) */
   M.idbSet = function (key, val) {
+    key = K(key);
     return new Promise(function (resolve) {
       try {
         var req = indexedDB.open('mad-courier', 1);
@@ -68,6 +85,7 @@
   };
 
   M.idbGet = function (key) {
+    key = K(key);
     return new Promise(function (resolve) {
       try {
         var req = indexedDB.open('mad-courier', 1);
@@ -96,8 +114,8 @@
   };
 
   M.store = {
-    get: function (k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
-    set: function (k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+    get: function (k) { try { return JSON.parse(localStorage.getItem(K(k)) || 'null'); } catch (e) { return null; } },
+    set: function (k, v) { try { if (v === null) localStorage.removeItem(K(k)); else localStorage.setItem(K(k), JSON.stringify(v)); } catch (e) {} }
   };
 
   /* الموقع الجغرافي: بعد إذن المستخدم، وما بيوقّف العملية إذا ما في */
