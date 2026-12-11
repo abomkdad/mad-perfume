@@ -186,7 +186,7 @@
       if (c.error) return '<div class="card"><h2>' + esc(c.label) + '</h2><div class="sub">ما قدرنا نقرأ حالتهم: ' + esc(c.error) + '</div></div>';
       var k = c.counts;
       return '<div class="card">' +
-        '<div class="ctitle"><div><h2>' + esc(c.label) + ' <span class="pill">تطبيقهم الرسمي</span></h2><div class="sub">الحالة بتنقرأ من ميلانو تلقائياً كل 10 دقايق · آخر قراءة ' + esc(M.when(c.last_sync) || '—') + (c.sync_errors ? ' · <span class="pill bad">خطأ بالقراءة</span>' : '') + '</div></div>' +
+        '<div class="ctitle"><div><h2>' + esc(c.label) + ' <span class="pill">تطبيقهم الرسمي</span></h2><div class="sub">الحالة بتنقرأ من ميلانو تلقائياً كل 10 دقايق · آخر قراءة ' + esc(M.when(c.last_sync) || '—') + (c.sync_errors ? ' · <span class="pill bad" title="' + esc((c.sync_err_list || []).map(function (e) { return '#' + e.order_id + ' (' + e.barcode + '): ' + e.msg; }).join(' | ')) + '">' + c.sync_errors + ' طلبية ما انقرأت' + ((c.sync_err_list || [])[0] ? ': #' + esc(c.sync_err_list[0].order_id) : '') + '</span>' : '') + '</div></div>' +
         '<span class="pill' + (c.money_at_ext > 0 ? ' warn' : ' ok') + '">مصاري عندهم ' + money(c.money_at_ext) + '</span></div>' +
         '<div class="kpis">' +
           '<div class="kpi"><span>جاهزة بالفرع</span><b>' + k.AT_BRANCH + '</b></div>' +
@@ -387,7 +387,7 @@
       '<div><label>مصاري ما تسدّدت بعد (أيام)</label><input id="aDays" type="number" value="' + esc(a.cashDays) + '"></div>' +
       '<div><label>إيميل التنبيهات (فاضي = إيميل صاحب النظام)</label><input id="aMail" type="email" value="' + esc(a.email || '') + '"></div>' +
       '<div><label>التطبيق بيعرض الطلبيات من تاريخ (الطلبيات الأقدم العالقة بالنظام ما بتظهر)</label><input id="aStart" type="date" value="' + esc(a.startDate || '') + '"></div></div>' +
-      '<div class="acts"><button class="btn lav" id="aSave" type="button">حفظ</button><button class="btn ghost" id="aPin" type="button">🔑 رمز إدارة جديد</button></div><div id="pinOut"></div>');
+      '<div class="acts"><button class="btn lav" id="aSave" type="button">حفظ</button><button class="btn ghost" id="aPin" type="button">🔑 رمز إدارة جديد</button><button class="btn ghost" id="stPin" type="button">🔑 رمز موظف الأونلاين</button></div><div class="sub">صفحة موظف الأونلاين (تأكيد المرتجعات): <a href="/courier-staff.html" target="_blank" rel="noopener">mad-parfumeur.com/courier-staff.html</a></div><div id="pinOut"></div>');
   }
   async function showLog() {
     openModal(mhead('سجل العمليات', 'آخر 300 عملية — ما في عملية بتنحذف أو بتتعدّل'));
@@ -523,9 +523,9 @@
       catch (er) { guard(er); t.disabled = false; }
       return;
     }
-    if (t.id === 'sPin' || t.id === 'aPin') {
-      var who = t.id === 'aPin' ? 'ADMIN' : t.getAttribute('data-c');
-      if (!confirm(who === 'ADMIN' ? 'رمز إدارة جديد؟ الرمز القديم بيوقف فوراً.' : 'رمز جديد للمندوب؟ بيطلع من كل الأجهزة وبيحتاج الرمز الجديد.')) return;
+    if (t.id === 'sPin' || t.id === 'aPin' || t.id === 'stPin') {
+      var who = t.id === 'aPin' ? 'ADMIN' : t.id === 'stPin' ? 'STAFF' : t.getAttribute('data-c');
+      if (!confirm(who === 'ADMIN' ? 'رمز إدارة جديد؟ الرمز القديم بيوقف فوراً.' : who === 'STAFF' ? 'رمز جديد لموظف الأونلاين؟ الرمز القديم بيوقف فوراً.' : 'رمز جديد للمندوب؟ بيطلع من كل الأجهزة وبيحتاج الرمز الجديد.')) return;
       try {
         var r = await api('admin_reset_pin', { carrier: who });
         $('pinOut').innerHTML = '<div class="pinshow">' + esc(r.pin) + '</div><div class="sub">احفظ الرمز وابعته للمندوب — ما رح يظهر مرة ثانية.</div>';
