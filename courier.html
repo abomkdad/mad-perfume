@@ -141,6 +141,7 @@
 
   <section id="appView" class="hide">
     <div id="installTip" class="notice hide"></div>
+    <div id="queueBar" class="notice hide" style="background:var(--warn-l);border-color:#ecc98a;color:#7a4b06"></div>
     <div id="newAlert" class="alert hide"><span id="newText"></span><button class="btn sm lav" style="width:auto;padding:0 14px" id="newOk" type="button">تمام</button></div>
     <div id="loadMsg" class="loading hide">جاري التحميل…</div>
 
@@ -182,6 +183,7 @@
           <button class="chip on" data-p="day" type="button">اليوم</button>
           <button class="chip" data-p="week" type="button">الأسبوع</button>
           <button class="chip" data-p="month" type="button">الشهر</button>
+          <button class="chip" data-p="all" type="button">كل الفترة</button>
         </div>
         <input id="perDate" type="date" style="height:46px;font-size:15px;margin-bottom:6px">
         <div class="sub" id="perLabel" style="margin-bottom:4px"></div>
@@ -257,6 +259,7 @@
     'return': ['الزبون رفض الطلب', 'ما رد أكثر من مرة', 'عنوان غلط', 'الزبون لغى الطلب']
   };
   var LABELS = { PREP: 'قيد التجهيز بالفرع', AT_BRANCH: 'جاهزة — خذها', PICKED: 'استلمتها', AT_WAREHOUSE: 'بمستودعي', OUT: 'خرجت للتوصيل', POSTPONED: 'مؤجلة', RETURN_WITH_COURIER: 'مرتجعة — رجّعها للفرع', DELIVERED: 'تم التسليم' };
+  var Q = [], qBusy = false;
   var S = { carrier: '', token: '', label: '', branch: '', orders: [], balance: null, tab: 'branch', sel: {}, rsel: {}, withFilter: 'ALL', period: 'day', busy: false, fresh: {} };
   var ctx = null, photoData = '';
 
@@ -290,7 +293,7 @@
     } catch (e) { M.toast(e.message, 'err'); }
     finally { $('loginBtn').disabled = false; }
   }
-  function logout() {
+  function logout(keepQueue) {
     var s = M.store.get(LS) || {};
     M.store.set(LS, { carrier: s.carrier });
     M.idbSet('courier', null);
@@ -303,11 +306,12 @@
     ['appView', 'nav', 'bellBtn', 'refreshBtn', 'logoutBtn'].forEach(function (id) { $(id).classList.remove('hide'); });
     $('who').textContent = S.label;
     M.idbSet('courier', { role: 'courier', carrier: S.carrier, token: S.token });
+    loadQueue().then(function () { if (Q.length) runQueue(); });
     setupPush(fresh);
     if (fresh) M.gps(); // طلب إذن الموقع مرة وحدة
     refresh(true);
     clearInterval(startApp._t);
-    startApp._t = setInterval(function () { if (!document.hidden && !ctx && !S.busy) refresh(false); }, POLL_MS);
+    startApp._t = setInterval(function () { if (document.hidden || ctx || S.busy) return; if (Q.length) runQueue(); else refresh(false); }, POLL_MS);
   }
 
   /* ---------- الإشعارات ---------- */
@@ -375,7 +379,7 @@
     var h = '';
     if (selectable) h += '<input type="checkbox" class="check"' + (checked ? ' checked' : '') + ' tabindex="-1" aria-label="اختيار">';
     h += '<div class="top"><div><div class="name">' + esc(o.name || '-') + '</div><div class="id">#' + esc(o.order_id) + '</div>' +
-      stateTag(o) + (S.fresh[o.order_id] ? ' <span class="tag new">جديد</span>' : '') + '</div>' + moneyTag(o) + '</div>';
+      stateTag(o) + (S.fresh[o.order_id] ? ' <span class="tag new">جديد</span>' : '') + (pendingFor(o.order_id) ? ' <span class="tag warn">⏳ بانتظار الإرسال</span>' : '') + '</div>' + moneyTag(o) + '</div>';
     h += '<div class="addr">📍 ' + esc([o.area, o.address].filter(Boolean).join(' - ') || '-') + '</div>';
     if (o.products) h += '<div class="prod">' + esc(o.products) + '</div>';
     return h;
@@ -385,7 +389,12 @@
     return '<div class="links"' + (nav ? '' : ' style="grid-template-columns:1fr 1fr"') + '><a href="tel:' + esc(o.phone) + '">📞 اتصال</a><a href="https://wa.me/' + M.waPhone(o.phone) + '" target="_blank" rel="noopener">💬 واتساب</a>' +
       (nav ? '<a href="' + esc(waze) + '" target="_blank" rel="noopener">🧭 Waze</a>' : '') + '</div>';
   }
+  function pendingFor(id) {
+    id = String(id);
+    return Q.some(function (q) { return String(q.data.order_id || '') === id || (q.data.order_ids || []).map(String).indexOf(id) !== -1; });
+  }
   function withActions(o) {
+    if (pendingFor(o.order_id)) return '<div class="lock">⏳ العملية محفوظة عالجهاز وبتنبعت أول ما يرجع النت</div>';
     var id = esc(o.order_id), h = '<div class="acts">';
     if (o.cstate === 'OUT' || o.cstate === 'PICKED') {
       h += '<button class="btn ok full" data-a="deliver" data-id="' + id + '" type="button">📷 سلّمت للزبون</button>';
@@ -528,33 +537,71 @@
     if (c.kind === 'branch_return') data.order_ids = c.ids;
     if (c.order) data.order_id = c.order.order_id;
     $('shOk').disabled = true; $('shOk').textContent = 'جاري الحفظ…';
-    S.busy = true;
+    data.gps = await M.gps();
+    var item = { op_id: M.uid(), kind: c.kind, data: Object.assign({}, data), at: Date.now(), label: c.title };
+    item.data.op_id = item.op_id;
+    await enqueue(item);
+    closeSheet();
+    var res = await runQueue(item.op_id);
+    if (res === 'queued') M.toast('انحفظت عالجهاز ✓ — بتنبعت لحالها أول ما يرجع النت', 'warn');
+  }
+  function afterDone(item, r) {
+    var c = item.kind;
+    if (r && r.duplicate) return;
+    if (c === 'pickup') { S.sel = {}; report(r, 'تم استلام'); }
+    else if (c === 'branch_return') { S.rsel = {}; report(r, 'تم تسليم المرتجعات'); }
+    else if (c === 'deliver') M.toast('تم التسليم ✓ صافي للشركة ' + money(r.net));
+    else if (c === 'cash') M.toast('تم — بانتظار تأكيد الإدارة');
+    else if (c === 'move') M.toast(item.data.to === 'OUT' ? 'خرجت للتوصيل ✓' : 'بمستودعك ✓');
+    else M.toast(c === 'return' ? 'تم تسجيل المرتجع' : 'تم التأجيل', 'warn');
+  }
+
+  /* ---------- طابور العمليات: ما بتضيع إذا النت قطع، وما بتنحسب مرتين (op_id) ---------- */
+  function qKey() { return 'queue_' + S.carrier; }
+  async function loadQueue() { Q = (await M.idbGet(qKey())) || []; showQueue(); }
+  async function saveQueue() { await M.idbSet(qKey(), Q); showQueue(); }
+  async function enqueue(item) { Q.push(item); await saveQueue(); render(); }
+  function showQueue() {
+    var b = $('queueBar');
+    if (!Q.length) { b.classList.add('hide'); return; }
+    b.innerHTML = '⏳ <b>' + Q.length + '</b> عملية محفوظة عالجهاز بانتظار النت — بتنبعت لحالها. <u id="qRetry" style="cursor:pointer">أعد المحاولة هلأ</u>';
+    b.classList.remove('hide');
+  }
+  async function runQueue(focusId) {
+    if (qBusy) return 'busy';
+    qBusy = true; S.busy = true;
+    var state = 'done';
     try {
-      data.gps = await M.gps();
-      var r = await api(c.kind, data, 120000);
-      closeSheet();
-      if (c.kind === 'pickup') { S.sel = {}; report(r, 'تم استلام'); }
-      else if (c.kind === 'branch_return') { S.rsel = {}; report(r, 'تم تسليم المرتجعات'); }
-      else if (c.kind === 'deliver') M.toast('تم التسليم ✓ صافي للشركة ' + money(r.net));
-      else if (c.kind === 'cash') M.toast('تم — بانتظار تأكيد الإدارة');
-      else M.toast(c.kind === 'return' ? 'تم تسجيل المرتجع' : 'تم التأجيل', 'warn');
-      await refresh(false);
-      if (S.tab === 'money') loadStatement();
-    } catch (e) {
-      if (e.auth) { closeSheet(); M.toast(e.message, 'err'); logout(); return; }
-      M.toast(e.message, 'err');
-      $('shOk').disabled = false; $('shOk').textContent = 'تأكيد';
-    } finally { S.busy = false; }
+      while (Q.length) {
+        var item = Q[0];
+        try {
+          var r = await api(item.kind, item.data, 120000);
+          Q.shift(); await saveQueue();
+          afterDone(item, r);
+        } catch (e) {
+          if (e.auth) { state = 'queued'; M.toast(e.message, 'err'); logout(true); break; }
+          if (e.net) { state = item.op_id === focusId || focusId === undefined ? 'queued' : state; break; }
+          Q.shift(); await saveQueue();
+          M.toast((item.label ? item.label + ': ' : '') + e.message, 'err');
+        }
+      }
+      if (focusId && Q.some(function (q) { return q.op_id === focusId; })) state = 'queued';
+    } finally { qBusy = false; S.busy = false; }
+    await refresh(false);
+    if (S.tab === 'money') loadStatement();
+    return state;
   }
   function report(r, label) {
     var ok = (r.done || []).length, bad = (r.errors || []).length;
     M.toast(bad ? (label + ' ' + ok + ' — ' + bad + ' ما زبطت: ' + r.errors[0].error) : (label + ' ' + ok + ' ✓'), bad ? 'warn' : 'ok');
   }
   async function quickMove(id, to) {
-    S.busy = true;
-    try { var g = await M.gps(); await api('move', { order_id: id, to: to, gps: g }); M.toast(to === 'OUT' ? 'خرجت للتوصيل ✓' : 'بمستودعك ✓'); await refresh(false); }
-    catch (e) { if (e.auth) { logout(); return; } M.toast(e.message, 'err'); }
-    finally { S.busy = false; }
+    var g = await M.gps();
+    var item = { op_id: M.uid(), kind: 'move', data: { order_id: id, to: to, gps: g }, at: Date.now(), label: '#' + id };
+    item.data.op_id = item.op_id;
+    await enqueue(item);
+    var res = await runQueue(item.op_id);
+    if (res === 'queued') M.toast('انحفظت عالجهاز ✓ — بتنبعت أول ما يرجع النت', 'warn');
   }
 
   /* ---------- الأحداث ---------- */
@@ -626,7 +673,9 @@
   });
   $('shOk').addEventListener('click', confirmSheet);
   $('shCancel').addEventListener('click', closeSheet);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && S.token && !ctx) refresh(false); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && S.token && !ctx) { if (Q.length) runQueue(); else refresh(false); } });
+  window.addEventListener('online', function () { if (S.token && Q.length) runQueue(); });
+  $('queueBar').addEventListener('click', function (e) { if (e.target.id === 'qRetry') runQueue(); });
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'refresh' && S.token) refresh(false); });
 
   /* ---------- البداية ---------- */

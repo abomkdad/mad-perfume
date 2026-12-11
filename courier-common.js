@@ -40,8 +40,10 @@
       }
       return j.data;
     } catch (e) {
-      if (e && e.name === 'AbortError') throw new Error('النت بطيء — جرّب مرة ثانية');
-      if (e && /Failed to fetch|NetworkError|Load failed/i.test(e.message)) throw new Error('ما في اتصال بالنت');
+      if (e && e.name === 'AbortError') { var a = new Error('النت بطيء — جرّب مرة ثانية'); a.net = true; throw a; }
+      if (e && /Failed to fetch|NetworkError|Load failed|network/i.test(e.message)) { var n = new Error('ما في اتصال بالنت'); n.net = true; throw n; }
+      if (e && /رد غير مفهوم/.test(e.message)) e.net = true;
+      if (e && e.code === 'BUSY') e.net = true;
       throw e;
     } finally { if (timer) clearTimeout(timer); }
   };
@@ -62,6 +64,34 @@
         };
         req.onerror = function () { resolve(false); };
       } catch (e) { resolve(false); }
+    });
+  };
+
+  M.idbGet = function (key) {
+    return new Promise(function (resolve) {
+      try {
+        var req = indexedDB.open('mad-courier', 1);
+        req.onupgradeneeded = function () { req.result.createObjectStore('kv'); };
+        req.onsuccess = function () {
+          try {
+            var g = req.result.transaction('kv', 'readonly').objectStore('kv').get(key);
+            g.onsuccess = function () { resolve(g.result === undefined ? null : g.result); };
+            g.onerror = function () { resolve(null); };
+          } catch (e) { resolve(null); }
+        };
+        req.onerror = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+  };
+  M.uid = function () {
+    var a = new Uint8Array(12);
+    (window.crypto || window.msCrypto).getRandomValues(a);
+    return 'op' + Date.now().toString(36) + Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  };
+  M.loadScript = function (src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = function () { reject(new Error('ما قدرنا نحمّل أداة التصدير — تأكد من النت')); };
+      document.head.appendChild(s);
     });
   };
 
