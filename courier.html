@@ -448,7 +448,7 @@
     var branch = S.orders.filter(function (o) { return grp(o) === 'branch'; });
     var mine = S.orders.filter(function (o) { return grp(o) === 'with'; });
     var rets = S.orders.filter(function (o) { return grp(o) === 'ret'; });
-    Object.keys(S.sel).forEach(function (id) { if (!branch.some(function (o) { return o.order_id === id; })) delete S.sel[id]; });
+    Object.keys(S.sel).forEach(function (id) { if (!branch.some(function (o) { return o.order_id === id && o.cstate === 'AT_BRANCH'; })) delete S.sel[id]; });
     Object.keys(S.rsel).forEach(function (id) { if (!rets.some(function (o) { return o.order_id === id; })) delete S.rsel[id]; });
 
     var ready = branch.filter(function (o) { return o.cstate === 'AT_BRANCH'; });
@@ -460,6 +460,7 @@
     var qb = $('qBranch').value.trim().toLowerCase();
     var lb = branch.filter(function (o) { return match(o, qb); });
     $('listBranch').innerHTML = lb.length ? lb.map(function (o) {
+      if (o.cstate !== 'AT_BRANCH') return '<div class="card order" style="opacity:.6">' + head(o) + '<div class="sub">⏳ لسا بيتجهّز — استنى لحد ما تصير «جاهزة»</div></div>';
       var on = !!S.sel[o.order_id];
       return '<div class="card order selectable' + (on ? ' sel' : '') + '" data-pick="' + esc(o.order_id) + '">' + head(o, true, on) + contactLinks(o, false) + '</div>';
     }).join('') : '<div class="card empty">ما في طلبيات إلك بالفرع هلأ 👌</div>';
@@ -732,7 +733,8 @@
       (cur.paid ? l('الدفع', 'مدفوعة ✓ — ما بتحصّل إشي') : l('للتحصيل', money(cur.collect))) + l('أجرتك', money(cur.fee)) + '</div>' + contactLinks(cur, true);
     var a = '', id = esc(cur.order_id);
     if (pendingFor(cur.order_id)) a = '<div class="lock">⏳ في عملية محفوظة عالجهاز لهالطلبية — بتنبعت أول ما يرجع النت</div>';
-    else if (cur.cstate === 'AT_BRANCH' || cur.cstate === 'PREP') a = '<button class="btn lav" data-oa="pickup" data-id="' + id + '" type="button">✅ استلمتها من الفرع</button>';
+    else if (cur.cstate === 'AT_BRANCH') a = '<button class="btn lav" data-oa="pickup" data-id="' + id + '" type="button">✅ استلمتها من الفرع</button>';
+    else if (cur.cstate === 'PREP') a = '<div class="notice">⏳ لسا قيد التجهيز — ما بتنستلم لحد ما موظف التجهيز يعلّمها «جاهزة». بيوصلك إشعار.</div>';
     else if (['OUT', 'PICKED', 'AT_WAREHOUSE', 'POSTPONED'].indexOf(cur.cstate) !== -1) a = '<button class="btn ok" data-oa="deliver" data-id="' + id + '" type="button">✅ سلّمتها للزبون</button><button class="btn bad" data-oa="nd" data-id="' + id + '" type="button">❌ لم يتم التسليم</button>';
     else if (cur.cstate === 'RETURN_WITH_COURIER') a = '<div class="notice">بعهدتك لحد ما موظف الأونلاين يستلمها ويسجّل رجوعها.</div><button class="btn soft" data-oa="toOut" data-id="' + id + '" type="button">🔁 الزبون رجع بدها — طلّعتها للتوصيل</button>';
     else if (cur.cstate === 'DELIVERED') a = '<div class="notice">انسلّمت ✓</div>';
