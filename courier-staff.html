@@ -155,9 +155,9 @@
     S.cur = o;
     var l = function (k, v) { return v ? '<div class="l"><span>' + k + '</span><b>' + esc(v) + '</b></div>' : ''; };
     $('ordBody').innerHTML = '<h2 style="margin:0">' + esc(o.name || '-') + '</h2><div class="sub">#' + esc(o.order_id) + ' · ' + esc(o.carrier_label || o.carrier) + '</div>' +
-      '<span class="tag">' + esc(CS[o.cstate] || o.cstate) + '</span>' + l('المنطقة', o.area) + l('التلفون', o.phone) + l('المنتجات', o.products) + l('المبلغ', o.paid ? 'مدفوعة' : money(o.price)) + l('السبب', o.return_reason);
+      '<span class="tag">' + esc(CS[o.cstate] || o.cstate) + '</span>' + (o.ext_label ? ' <span class="tag">' + esc(o.carrier_label || o.carrier) + ': ' + esc(o.ext_label) + '</span>' : '') + l('المنطقة', o.area) + l('التلفون', o.phone) + l('المنتجات', o.products) + l('المبلغ', o.paid ? 'مدفوعة' : money(o.price)) + l('السبب', o.return_reason);
     $('ordActs').innerHTML = o.can_receive ? '<button class="btn ok" id="ordRecv" type="button">✓ الطلبية رجعت فعلياً للفرع</button>' :
-      '<div class="sub">' + (o.cstate === 'RETURNED_TO_BRANCH' ? 'هاي الطلبية مسجّلة إنها رجعت للفرع.' : 'هاي الطلبية مش بعهدة مندوب — ما في إشي يرجع.') + '</div>';
+      '<div class="sub">' + esc(o.cant_receive_why || (o.cstate === 'RETURNED_TO_BRANCH' ? 'هاي الطلبية مسجّلة إنها رجعت للفرع.' : 'ما بينفع تنسجل راجعة.')) + '</div>';
     $('ordActs').insertAdjacentHTML('beforeend', '<button class="btn ghost" id="ordNext" type="button">📷 امسح طلبية ثانية</button>');
     $('ordView').classList.remove('hide');
   }
