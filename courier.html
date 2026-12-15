@@ -239,9 +239,9 @@
   <div class="box">
     <h2 style="margin:0 0 4px">📦 استلام من موظف الأونلاين</h2>
     <div class="sub" id="hoSub"></div>
-    <div style="text-align:center;margin:10px 0"><div id="hoCount" style="font-family:Inter,sans-serif;font-size:40px;font-weight:800;line-height:1">0</div><div class="sub">علّم على الطلبيات اللي استلمتها فعلاً</div></div>
-    <div id="hoList"></div>
-    <button class="btn lav" id="hoOk" type="button" style="margin-top:10px">✓ استلمتهن</button>
+    <div style="text-align:center;margin:10px 0"><div id="hoCount" style="font-family:Inter,sans-serif;font-size:40px;font-weight:800;line-height:1">0</div><div class="sub">عدّ الطلبيات اللي بإيدك وأكّد</div></div>
+    <button class="btn lav" id="hoOk" type="button" style="margin-top:4px">✓ استلمتهن</button>
+    <details id="hoFold" style="margin-top:10px"><summary style="font-weight:900;cursor:pointer;padding:8px 0">استلمت أقل؟ افتح القائمة وشيل العلامة عن اللي ما وصلك (<span id="hoN">0</span>)</summary><div id="hoList" style="margin-top:6px"></div></details>
     <button class="btn ghost" id="hoClose" type="button" style="margin-top:8px">إغلاق</button>
   </div>
 </div>
@@ -661,8 +661,9 @@
   }
   function hoCount() {
     var n = document.querySelectorAll('#hoList input:checked').length;
-    $('hoCount').textContent = n + ' من ' + HOc.count;
-    $('hoOk').textContent = '✓ استلمت ' + n + ' من ' + HOc.count;
+    $('hoCount').textContent = n === HOc.count ? String(n) : n + ' من ' + HOc.count;
+    $('hoOk').textContent = n === HOc.count ? (n === 1 ? '✓ استلمت الطلبية' : '✓ استلمت الـ' + n + ' كلهن') : '✓ استلمت ' + n + ' من ' + HOc.count;
+    $('hoN').textContent = HOc.count;
   }
   function openHo(id) {
     HOc = (S.handoffs || []).filter(function (h) { return h.handoff_id === id; })[0]; if (!HOc) return;
@@ -671,7 +672,7 @@
       return '<label class="card" style="display:flex;gap:12px;align-items:center;margin-bottom:6px;cursor:pointer"><input type="checkbox" checked value="' + esc(x.order_id) + '" style="width:28px;height:28px;accent-color:var(--lav)">' +
         '<div><b>#' + esc(x.order_id) + '</b> — ' + esc(x.customer || '') + '<div class="sub">' + esc([x.area, x.paid ? 'مدفوع' : (x.price ? money(x.price) : '')].filter(Boolean).join(' · ')) + '</div></div></label>';
     }).join('');
-    hoCount(); $('hoView').classList.remove('hide');
+    $('hoFold').open = false; hoCount(); $('hoView').classList.remove('hide');
   }
   $('hoCards').addEventListener('click', function (e) { var b = e.target.closest('[data-ho]'); if (b) openHo(b.getAttribute('data-ho')); });
   $('hoList').addEventListener('change', hoCount);

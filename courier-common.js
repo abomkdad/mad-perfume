@@ -43,25 +43,85 @@
     M.toast._t = setTimeout(function () { t.className = 'toast hide'; }, kind === 'err' ? 5500 : 3200);
   };
 
-  M.api = async function (body, timeoutMs) {
+  /*
+   * الاتصال بالسيرفر — بنفرّق بين 3 حالات:
+   *  1) الجهاز بدون إنترنت (أو موقعنا نفسه ما بيفتح) ← «ما في اتصال بالإنترنت».
+   *  2) الإنترنت شغّال بس سيرفر جوجل ما ردّ / قطع الرد (بيصير أحياناً مع الطلبات الطويلة أو لما التطبيق يروح للخلفية)
+   *     ← بنعيد المحاولة لحالنا مرتين، وإذا ضل يفشل: «النت عندك شغّال — السيرفر ما ردّ».
+   *  3) السيرفر ردّ بخطأ (رمز غلط، طلبية مش إلك...) ← رسالة الخطأ نفسها.
+   * كل فشل اتصال بينحفظ عالجهاز وبينبعت للسيرفر للتشخيص أول ما يرجع الاتصال.
+   */
+  var NETLOG = 'mad_netfail';
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function whenVisible() {
+    if (!document.hidden) return Promise.resolve();
+    return new Promise(function (r) { var f = function () { if (!document.hidden) { document.removeEventListener('visibilitychange', f); r(); } }; document.addEventListener('visibilitychange', f); });
+  }
+  function probe() {
+    // هل الإنترنت شغّال؟ ملف صغير من موقعنا (مش من جوجل) بدون كاش
+    var ctl = window.AbortController ? new AbortController() : null;
+    var t = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : null;
+    return fetch('/assets/mad-logo.svg?ping=' + Date.now(), { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return r.ok ? 'ok' : 'http' + r.status; }).catch(function () { return 'fail'; })
+      .finally(function () { if (t) clearTimeout(t); });
+  }
+  function logFail(op, kind, msg, online, pr, ms, retried) {
+    try {
+      var a = JSON.parse(localStorage.getItem(K(NETLOG)) || '[]');
+      a.push({ at: Date.now(), op: op || '', kind: kind, msg: String(msg || '').slice(0, 120), online: online, hidden: !!document.hidden, probe: pr, ms: ms, retried: retried, ua: navigator.userAgent.slice(0, 120) });
+      localStorage.setItem(K(NETLOG), JSON.stringify(a.slice(-20)));
+    } catch (e) {}
+  }
+  function flushLog() {
+    try {
+      var a = JSON.parse(localStorage.getItem(K(NETLOG)) || '[]');
+      if (!a.length || flushLog.busy) return;
+      flushLog.busy = true;
+      once({ op: 'client_diag', page: location.pathname, items: a }, 20000)
+        .then(function () { localStorage.removeItem(K(NETLOG)); }).catch(function () {}).then(function () { flushLog.busy = false; });
+    } catch (e) {}
+  }
+  /** محاولة وحدة. أخطاء الاتصال بتطلع مع e.transport (timeout / fetch / badresp)؛ أخطاء السيرفر بدونها. */
+  async function once(body, timeoutMs) {
     var ctl = window.AbortController ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs || 60000) : null;
+    var r, txt, j;
     try {
-      var r = await fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'courier' }, SB ? { sandbox: SB } : {}, body)), signal: ctl ? ctl.signal : undefined });
-      var txt = await r.text(), j;
-      try { j = JSON.parse(txt); } catch (e) { throw new Error('رد غير مفهوم من النظام — جرّب مرة ثانية'); }
-      if (!j || !j.ok) {
-        var er = new Error(String((j && j.error) || 'خطأ من النظام').replace(/^AUTH:\s*/, ''));
-        er.code = j && j.code; er.auth = /^AUTH:/.test(String(j && j.error || '')); throw er;
-      }
-      return j.data;
+      r = await fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'courier' }, SB ? { sandbox: SB } : {}, body)), signal: ctl ? ctl.signal : undefined });
+      txt = await r.text();
     } catch (e) {
-      if (e && e.name === 'AbortError') { var a = new Error('النت بطيء — جرّب مرة ثانية'); a.net = true; throw a; }
-      if (e && /Failed to fetch|NetworkError|Load failed|network/i.test(e.message)) { var n = new Error('ما في اتصال بالنت'); n.net = true; throw n; }
-      if (e && /رد غير مفهوم/.test(e.message)) e.net = true;
-      if (e && e.code === 'BUSY') e.net = true;
-      throw e;
+      var t = new Error(e && e.message || 'fetch'); t.transport = true; t.kind = e && e.name === 'AbortError' ? 'timeout' : 'fetch'; throw t;
     } finally { if (timer) clearTimeout(timer); }
+    try { j = JSON.parse(txt); } catch (e) { var b = new Error('HTTP ' + (r && r.status) + ' ' + String(txt || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 80)); b.transport = true; b.kind = 'badresp'; throw b; }
+    if (!j || !j.ok) {
+      var er = new Error(String((j && j.error) || 'خطأ من النظام').replace(/^AUTH:\s*/, ''));
+      er.code = j && j.code; er.auth = /^AUTH:/.test(String(j && j.error || ''));
+      if (er.code === 'BUSY') er.net = true;
+      throw er;
+    }
+    return j.data;
+  }
+  M.api = async function (body, timeoutMs) {
+    var t0 = Date.now(), tries = 0, waitedHidden = false;
+    for (;;) {
+      var hiddenAtStart = document.hidden;
+      try {
+        var d = await once(body, timeoutMs);
+        if (body.op !== 'client_diag') setTimeout(flushLog, 1500);
+        return d;
+      } catch (e) {
+        if (!e.transport) throw e;
+        // التطبيق راح للخلفية (قفلت الشاشة / فتحت الكاميرا أو تطبيق ثاني) ← الطلب انقطع؛ منعيده لما ترجع
+        if ((hiddenAtStart || document.hidden) && !waitedHidden && e.kind !== 'timeout') { waitedHidden = true; logFail(body.op, e.kind, e.message, navigator.onLine, 'hidden', Date.now() - t0, tries); await whenVisible(); continue; }
+        var online = navigator.onLine !== false;
+        var pr = online ? await probe() : 'offline';
+        logFail(body.op, e.kind, e.message, online, pr, Date.now() - t0, tries);
+        if (pr !== 'ok') { var n = new Error('ما في اتصال بالإنترنت — تأكد من النت وجرّب'); n.net = true; n.offline = true; throw n; }
+        if (e.kind !== 'timeout' && tries < 2) { tries++; await sleep(tries === 1 ? 1200 : 3500); continue; }
+        var s = new Error(e.kind === 'timeout' ? 'السيرفر بطيء هلأ (النت عندك شغّال) — جرّب كمان شوي' : 'النت عندك شغّال بس السيرفر ما ردّ — جرّب كمان شوي');
+        s.net = true; s.server = true; throw s;
+      }
+    }
   };
 
   /* تخزين صغير للـ Service Worker (الجلسة عشان يجيب نص الإشعار) */

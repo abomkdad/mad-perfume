@@ -61,6 +61,18 @@
   .x{border:0;background:var(--bad-l);color:var(--bad);border-radius:10px;height:36px;min-width:36px;font:inherit;font-weight:900}
   .hres{border-radius:14px;padding:12px;font-weight:900;font-size:16px;margin-bottom:10px;text-align:center;line-height:1.5}
   .hres.ok{background:var(--ok-l);color:var(--ok)} .hres.bad{background:var(--bad);color:#fff} .hres.warn{background:var(--warn-l);color:var(--warn)}
+  .modes{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;margin-bottom:6px}
+  .modes button{min-height:48px;border:1.5px solid var(--line);background:#fff;border-radius:12px;font:inherit;font-weight:900;font-size:14px;color:var(--ink)}
+  .modes button.on{border-color:var(--lav);background:var(--lav-l);color:var(--lav-d)}
+  details.fold summary{font-weight:900;font-size:16px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+  details.fold summary::-webkit-details-marker{display:none}
+  details.fold summary::after{content:'▾';color:var(--muted);font-size:18px;transition:transform .2s}
+  details.fold[open] summary::after{transform:rotate(180deg)}
+  details.fold[open] summary{margin-bottom:6px}
+  .ck{width:28px;height:28px;accent-color:var(--ok);flex:0 0 auto}
+  .row.off{opacity:.55} .row.off b{text-decoration:line-through}
+  .bbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -6px 18px rgba(0,0,0,.06)}
+  .bbar .btn{max-width:640px;margin:0 auto;min-height:58px;font-size:18px}
   .flash{position:fixed;inset:0;z-index:90;pointer-events:none;border:10px solid var(--bad);animation:fl .9s ease-out forwards}
   @keyframes fl{0%{opacity:1}100%{opacity:0}}
 </style>
@@ -83,21 +95,26 @@
     <div class="tabs"><button type="button" class="on" data-tab="ho">📦 التسليم للمندوبين</button><button type="button" data-tab="ret">↩️ المرتجعات</button></div>
     <div id="tab-ho">
       <div id="hoHome">
-        <div class="sub" style="margin:0 2px 8px">الطلبيات الجاهزة لكل مندوب — اكبس على المندوب وامسح كل طلبية وانت بتسلّمه</div>
+        <div class="sub" style="margin:0 2px 8px">الطلبيات الجاهزة لكل مندوب — اكبس على المندوب، عدّ الطلبيات وأكّد التسليم</div>
         <div class="cgrid" id="hoCards"><div class="sub">جاري التحميل…</div></div>
       </div>
       <div id="hoSess" class="hide">
-        <div class="card">
+        <div class="card" style="margin-bottom:8px">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0" id="hsTitle"></h2><button class="ibtn" id="hsBack" type="button">رجوع</button></div>
-          <div class="ctr"><div class="big" id="hsCount">0 <small>من 0</small></div><div class="sub" id="hsSub"></div></div>
-          <div class="pbar"><i id="hsBar"></i></div>
+          <div class="ctr"><div class="big" id="hsCount">0</div><div class="sub" id="hsSub"></div></div>
+          <div class="hres warn hide" id="hsMissNote" style="margin:8px 0 0;font-size:14px"></div>
         </div>
-        <button class="scanbtn" id="hsScan" type="button">📷 امسح الطلبيات وانت بتسلّمها</button>
-        <div class="card" id="hsMissCard"><h2>⚠️ ناقصها منتجات — لا تسلّمها (<span id="hsMissN">0</span>)</h2><div id="hsMiss"></div></div>
-        <div class="card"><h2>⏳ ضايل تسلّمها (<span id="hsLeftN">0</span>)</h2><div id="hsLeft"></div></div>
-        <div class="card"><h2>✓ انمسحت (<span id="hsDoneN">0</span>)</h2><div id="hsDone"></div></div>
-        <div class="card hide" id="hsPendCard"><h2>🕓 سلّمتها وبانتظار تأكيد المندوب</h2><div id="hsPend"></div></div>
-        <button class="btn ok" id="hsSubmit" type="button" disabled>✓ أكّد التسليم</button>
+        <div class="modes" id="hsModes">
+          <button type="button" data-m="count" class="on">✓ عدّيت وسلّمت</button>
+          <button type="button" data-m="pick">سلّمت أقل</button>
+          <button type="button" data-m="scan">📷 مسح</button>
+        </div>
+        <div class="sub" id="hsHint" style="margin:0 4px 8px"></div>
+        <button class="scanbtn hide" id="hsScan" type="button">📷 امسح الطلبية</button>
+        <details class="card fold" id="hsListBox"><summary><span>تفاصيل الطلبيات (<span id="hsListN">0</span>)</span></summary><div id="hsList"></div></details>
+        <details class="card fold hide" id="hsMissCard"><summary><span>⚠️ ناقصها منتجات — لا تسلّمها (<span id="hsMissN">0</span>)</span></summary><div id="hsMiss"></div></details>
+        <details class="card fold hide" id="hsPendCard"><summary><span>🕓 سلّمتها وبانتظار التأكيد (<span id="hsPendN">0</span>)</span></summary><div id="hsPend"></div></details>
+        <div style="height:96px"></div>
       </div>
     </div>
     <div id="tab-ret" class="hide">
@@ -107,6 +124,7 @@
     </div>
   </div>
 </main>
+<div class="bbar hide" id="hsBarBox"><button class="btn ok" id="hsSubmit" type="button" disabled>✓ أكّد التسليم</button></div>
 
 <div id="scanView" class="scan hide">
   <div class="top"><span>📷 وجّه الكاميرا على الباركود أو رقم الطلبية</span><button id="scanClose" type="button">إغلاق</button></div>
@@ -213,8 +231,11 @@
     if (e.target.id === 'ordNext') { closeOrder(); openScanner(); }
   });
 
-  /* ===== التسليم للمندوبين ===== */
-  var HO = { board: null, c: null, done: [], codes: {}, last: '', lastAt: 0, sending: false };
+  /* ===== التسليم للمندوبين =====
+   * الأساس: الموظف بعدّ الطلبيات وبأكد العدد بكبسة وحدة. إذا سلّم أقل بيشيل علامة اللي ما سلّمها (بتضل جاهزة بالفرع).
+   * المسح بالباركود خيار إضافي. السيرفر بيرجع يتأكد من كل طلبية قبل ما يسجّل.
+   */
+  var HO = { board: null, c: null, mode: 'count', off: {}, scanned: {}, last: '', lastAt: 0, sending: false };
   var HKEY = function (c) { return 'mad_handoff_' + c; };
   var mode = 'ret';
   function beep(good) {
@@ -228,7 +249,14 @@
   }
   function flashBad() { var d = document.createElement('div'); d.className = 'flash'; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 1000); }
   function grp() { return HO.board && HO.board.carriers.filter(function (g) { return g.carrier === HO.c; })[0]; }
-  function saveSess() { try { M.store.set(HKEY(HO.c), { done: HO.done, at: Date.now() }); } catch (e) {} }
+  function saveSess() { try { M.store.set(HKEY(HO.c), { mode: HO.mode, off: HO.off, scanned: HO.scanned, at: Date.now() }); } catch (e) {} }
+  /** الطلبيات اللي رح تنسجل مسلّمة حسب الوضع. */
+  function selected() {
+    var g = grp(); if (!g) return [];
+    if (HO.mode === 'scan') return g.ready.filter(function (x) { return HO.scanned[x.order_id]; });
+    if (HO.mode === 'pick') return g.ready.filter(function (x) { return !HO.off[x.order_id]; });
+    return g.ready.slice();
+  }
   async function loadHo() {
     try {
       HO.board = await api('staff_handoff_board');
@@ -244,36 +272,53 @@
   }
   function openSess(c) {
     HO.c = c; var sv = M.store.get(HKEY(c));
-    HO.done = sv && sv.done && Date.now() - sv.at < 12 * 3600000 ? sv.done : [];
-    HO.codes = {}; HO.done.forEach(function (x) { HO.codes[x.order_id] = 1; });
-    $('hoHome').classList.add('hide'); $('hoSess').classList.remove('hide'); renderSess(); window.scrollTo(0, 0);
+    var fresh = sv && Date.now() - sv.at < 12 * 3600000;
+    HO.mode = fresh && sv.mode ? sv.mode : 'count'; HO.off = fresh && sv.off || {}; HO.scanned = fresh && sv.scanned || {};
+    $('hoHome').classList.add('hide'); $('hoSess').classList.remove('hide'); $('hsBarBox').classList.remove('hide');
+    $('hsListBox').open = HO.mode !== 'count';
+    renderSess(); window.scrollTo(0, 0);
   }
-  function closeSess() { HO.c = null; $('hoSess').classList.add('hide'); $('hoHome').classList.remove('hide'); loadHo(); }
-  function row(x, extra) {
-    return '<div class="row"><div><b>#' + esc(x.order_id) + '</b> — ' + esc(x.customer || '') + (x.resend ? ' <span class="tag warn">إعادة إرسال</span>' : '') +
+  function closeSess() { HO.c = null; $('hoSess').classList.add('hide'); $('hsBarBox').classList.add('hide'); $('hoHome').classList.remove('hide'); loadHo(); }
+  function setMode(m) {
+    HO.mode = m; $('hsListBox').open = m !== 'count';
+    if (m === 'pick') HO.off = {};
+    saveSess(); renderSess();
+  }
+  function row(x, lead, cls, tg) {
+    return '<div class="row' + (cls ? ' ' + cls : '') + '"' + (tg ? ' data-tg="' + esc(x.order_id) + '" style="cursor:pointer;justify-content:flex-start"' : (lead ? ' style="justify-content:flex-start"' : '')) + '>' + (lead || '') +
+      '<div style="flex:1"><b>#' + esc(x.order_id) + '</b> — ' + esc(x.customer || '') + (x.resend ? ' <span class="tag warn">إعادة إرسال</span>' : '') +
       '<div class="sub">' + esc([x.area, x.barcode && x.barcode !== x.order_id ? 'باركود ' + x.barcode : '', x.paid ? 'مدفوعة' : (x.price ? money(x.price) : '')].filter(Boolean).join(' · ')) + '</div>' +
-      (x.note ? '<div class="sub" style="color:var(--warn)">' + esc(x.note) + '</div>' : '') + '</div>' + (extra || '') + '</div>';
+      (x.note ? '<div class="sub" style="color:var(--warn)">' + esc(x.note) + '</div>' : '') + '</div></div>';
   }
   function renderSess() {
     var g = grp(); if (!g) return;
-    // اللي انمسحت وبطّلت جاهزة (انسلّمت من جهاز ثاني) بتنشال
-    var readyIds = {}; g.ready.forEach(function (x) { readyIds[x.order_id] = 1; });
-    HO.done = HO.done.filter(function (x) { return readyIds[x.order_id]; });
-    HO.codes = {}; HO.done.forEach(function (x) { HO.codes[x.order_id] = 1; });
-    var total = g.ready.length, n = HO.done.length;
-    var left = g.ready.filter(function (x) { return !HO.codes[x.order_id]; });
+    var ids = {}; g.ready.forEach(function (x) { ids[x.order_id] = 1; });
+    Object.keys(HO.off).forEach(function (k) { if (!ids[k]) delete HO.off[k]; });
+    Object.keys(HO.scanned).forEach(function (k) { if (!ids[k]) delete HO.scanned[k]; });
+    var total = g.ready.length, sel = selected(), n = sel.length, ext = g.carrier === 'Milan';
+    [].forEach.call(document.querySelectorAll('#hsModes button'), function (b) { b.classList.toggle('on', b.getAttribute('data-m') === HO.mode); });
     $('hsTitle').textContent = 'تسليم لـ' + g.label;
-    $('hsCount').innerHTML = n + ' <small>من ' + total + '</small>';
-    $('hsSub').textContent = !total ? 'ما في طلبيات جاهزة إله' : n === total ? 'كلهن انمسحن ✓ — أكّد التسليم' : 'ضايل ' + left.length + ' طلبيات';
-    $('hsBar').style.width = (total ? Math.round(n * 100 / total) : 0) + '%';
-    $('scanCount').textContent = n + ' من ' + total;
-    $('hsLeftN').textContent = left.length; $('hsLeft').innerHTML = left.map(function (x) { return row(x); }).join('') || '<div class="sub">ولا وحدة ✓</div>';
-    $('hsDoneN').textContent = n; $('hsDone').innerHTML = HO.done.slice().reverse().map(function (x) { return row(x, '<button class="x" type="button" data-rm="' + esc(x.order_id) + '">✕</button>'); }).join('') || '<div class="sub">لسا ما مسحت إشي</div>';
+    $('hsCount').innerHTML = HO.mode === 'count' ? String(total) : n + ' <small>من ' + total + '</small>';
+    $('hsSub').textContent = !total ? 'ما في طلبيات جاهزة إله هلأ' : HO.mode === 'count' ? 'طلبيات جاهزة — عدّهن وسلّمهن' : (total - n ? 'ضايل ' + (total - n) + ' — بيضلّوا جاهزين بالفرع' : 'كلهن');
+    $('hsMissNote').classList.toggle('hide', !g.missing.length);
+    $('hsMissNote').textContent = '⚠️ ' + g.missing.length + ' طلبية ناقصها منتجات — مش محسوبة بالعدد، لا تسلّمها';
+    $('hsHint').textContent = HO.mode === 'count' ? 'عدّيت ' + total + ' طلبيات؟ اكبس الزر تحت وخلصت.' + (ext ? ' ميلانو بيأكد استلام كل شحنة من نظامهم.' : ' ' + g.label + ' بيأكد العدد من تطبيقه.')
+      : HO.mode === 'pick' ? 'افتح القائمة وشيل العلامة عن الطلبيات اللي ما سلّمتها.' : 'امسح كل طلبية وانت بتسلّمها — اللي ما انمسحت بتضل جاهزة.';
+    $('hsScan').classList.toggle('hide', HO.mode !== 'scan');
+    $('hsListN').textContent = total;
+    $('hsList').innerHTML = g.ready.map(function (x) {
+      if (HO.mode === 'count') return row(x);
+      var on = HO.mode === 'scan' ? !!HO.scanned[x.order_id] : !HO.off[x.order_id];
+      var lead = HO.mode === 'pick' ? '<input type="checkbox" class="ck"' + (on ? ' checked' : '') + ' tabindex="-1">' : '<span style="font-size:22px;width:28px;text-align:center">' + (on ? '✅' : '⬜') + '</span>';
+      return row(x, lead, on ? '' : 'off', HO.mode === 'pick');
+    }).join('') || '<div class="sub">ما في</div>';
     $('hsMissCard').classList.toggle('hide', !g.missing.length); $('hsMissN').textContent = g.missing.length; $('hsMiss').innerHTML = g.missing.map(function (x) { return row(x); }).join('');
-    $('hsPendCard').classList.toggle('hide', !g.pending.length);
-    $('hsPend').innerHTML = g.pending.map(function (p) { return '<div class="row"><div><b>' + p.count + ' طلبيات</b> — ' + esc(M.when(p.at)) + '<div class="sub">' + (p.status === 'MILAN_SENT' ? 'التأكيد بيجي من نظام ميلانو' : 'المندوب لسا ما أكد الاستلام بالتطبيق') + '</div></div></div>'; }).join('');
-    $('hsSubmit').disabled = !n || HO.sending;
-    $('hsSubmit').textContent = n ? '✓ سلّمت ' + n + ' طلبيات لـ' + g.label : '✓ أكّد التسليم';
+    $('hsPendCard').classList.toggle('hide', !g.pending.length); $('hsPendN').textContent = g.pending.reduce(function (a, p) { return a + p.count; }, 0);
+    $('hsPend').innerHTML = g.pending.map(function (p) { return '<div class="row"><div><b>' + p.count + ' طلبيات</b> — ' + esc(M.when(p.at)) + '<div class="sub">' + (p.status === 'MILAN_SENT' ? 'ميلانو بيأكد من نظامهم' : 'المندوب لسا ما أكد بالتطبيق') + '</div></div></div>'; }).join('');
+    $('scanCount').textContent = n + ' من ' + total;
+    var b = $('hsSubmit');
+    b.disabled = !n || HO.sending;
+    b.textContent = HO.sending ? 'جاري التسجيل…' : !total ? 'ما في طلبيات جاهزة' : !n ? 'اختار اللي سلّمتها' : (n === total ? (total === 1 ? '✓ سلّمت الطلبية' : '✓ سلّمت الـ' + total + ' كلهن') : '✓ سلّمت ' + n + ' من ' + total) + ' لـ' + g.label;
   }
   function scanMsg(cls, txt) { $('scanRes').className = 'hres ' + cls; $('scanRes').textContent = txt; }
   async function hoCode(code) {
@@ -282,38 +327,44 @@
     HO.last = code; HO.lastAt = now;
     var g = grp(); if (!g) return;
     var local = g.ready.filter(function (x) { return x.order_id === code || x.barcode === code; })[0];
-    if (local && HO.codes[local.order_id]) { beep(false); scanMsg('warn', '✋ #' + local.order_id + ' انمسحت قبل — ما بتنحسب مرتين'); return; }
+    if (local && HO.scanned[local.order_id]) { beep(false); scanMsg('warn', '✋ #' + local.order_id + ' انمسحت قبل — ما بتنحسب مرتين'); return; }
+    if (local) { HO.scanned[local.order_id] = 1; saveSess(); beep(true); renderSess(); scanMsg('ok', '✓ #' + local.order_id + ' — ' + (local.customer || '') + ' (' + selected().length + ' من ' + g.ready.length + ')'); return; }
     scanMsg('warn', 'جاري الفحص…');
     try {
       var r = await api('staff_handoff_check', { carrier: HO.c, code: code }, 30000);
       if (!r.ok) { beep(false); flashBad(); scanMsg('bad', r.msg); return; }
-      if (HO.codes[r.order_id]) { beep(false); scanMsg('warn', '✋ #' + r.order_id + ' انمسحت قبل — ما بتنحسب مرتين'); return; }
-      HO.done.push(r); HO.codes[r.order_id] = 1; saveSess(); beep(true);
+      if (HO.scanned[r.order_id]) { beep(false); scanMsg('warn', '✋ #' + r.order_id + ' انمسحت قبل — ما بتنحسب مرتين'); return; }
       if (!g.ready.some(function (x) { return x.order_id === r.order_id; })) g.ready.push(r);
-      renderSess(); scanMsg('ok', '✓ #' + r.order_id + ' — ' + (r.customer || '') + ' (' + HO.done.length + ' من ' + g.ready.length + ')');
+      HO.scanned[r.order_id] = 1; saveSess(); beep(true);
+      renderSess(); scanMsg('ok', '✓ #' + r.order_id + ' — ' + (r.customer || '') + ' (' + selected().length + ' من ' + g.ready.length + ')');
     } catch (e) { beep(false); scanMsg('bad', (e && e.message) || 'خطأ'); }
   }
   async function hoSubmit() {
-    var g = grp(); if (!g || !HO.done.length || HO.sending) return;
-    var left = g.ready.length - HO.done.length;
-    if (left > 0 && !confirm('ضايل ' + left + ' طلبيات ما مسحتهم. بتسلّم ' + HO.done.length + ' بس لـ' + g.label + '؟')) return;
-    if (!left && !confirm('سلّمت ' + HO.done.length + ' طلبيات لـ' + g.label + ' وهي بإيده؟')) return;
+    var g = grp(), sel = selected(); if (!g || !sel.length || HO.sending) return;
+    var total = g.ready.length, left = total - sel.length;
+    var msg = left > 0 ? 'سلّمت ' + sel.length + ' من ' + total + ' لـ' + g.label + '؟\n' + (left === 1 ? 'الطلبية الباقية بتضل جاهزة بالفرع.' : 'الـ' + left + ' الباقيات بيضلّوا جاهزين بالفرع.') : 'عدّيت ' + total + ' طلبيات وسلّمتهن لـ' + g.label + '؟';
+    if (!confirm(msg)) return;
     HO.sending = true; renderSess();
-    var opId = (M.store.get(HKEY(HO.c) + '_op') || {}).id;
-    if (!opId) { opId = 'ho' + Date.now() + Math.random().toString(36).slice(2, 7); M.store.set(HKEY(HO.c) + '_op', { id: opId }); }
+    var opKey = HKEY(HO.c) + '_op', op = M.store.get(opKey) || {};
+    var idsKey = sel.map(function (x) { return x.order_id; }).sort().join(',');
+    if (!op.id || op.ids !== idsKey) { op = { id: 'ho' + Date.now() + Math.random().toString(36).slice(2, 7), ids: idsKey }; M.store.set(opKey, op); }
     try {
-      var r = await api('staff_handoff_submit', { carrier: HO.c, order_ids: HO.done.map(function (x) { return x.order_id; }), op_id: opId }, 120000);
-      M.store.set(HKEY(HO.c), null); M.store.set(HKEY(HO.c) + '_op', null); HO.done = []; HO.codes = {};
+      var r = await api('staff_handoff_submit', { carrier: HO.c, order_ids: sel.map(function (x) { return x.order_id; }), op_id: op.id, seen: total }, 120000);
+      M.store.set(HKEY(HO.c), null); M.store.set(opKey, null); HO.off = {}; HO.scanned = {}; HO.mode = 'count';
       M.toast('انسجّل: سلّمت ' + r.count + ' طلبيات لـ' + g.label + (r.status === 'PENDING' ? ' — بانتظار تأكيد المندوب' : ' — ميلانو بيأكد من نظامهم'));
-      HO.sending = false; await loadHo();
-    } catch (e) { HO.sending = false; if (!(e && e.net)) M.store.set(HKEY(HO.c) + '_op', null); guard(e); renderSess(); }
+      HO.sending = false; closeSess();
+    } catch (e) { HO.sending = false; if (!(e && e.net)) M.store.set(opKey, null); guard(e); renderSess(); }
   }
   $('hoCards').addEventListener('click', function (e) { var b = e.target.closest('[data-hc]'); if (b) openSess(b.getAttribute('data-hc')); });
   $('hsBack').addEventListener('click', closeSess);
   $('hsSubmit').addEventListener('click', hoSubmit);
-  $('hsDone').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-rm]'); if (!b) return; var id = b.getAttribute('data-rm');
-    HO.done = HO.done.filter(function (x) { return x.order_id !== id; }); delete HO.codes[id]; saveSess(); renderSess();
+  $('hsModes').addEventListener('click', function (e) { var b = e.target.closest('[data-m]'); if (b) setMode(b.getAttribute('data-m')); });
+  $('hsList').addEventListener('click', function (e) {
+    if (HO.mode !== 'pick') return;
+    var r = e.target.closest('[data-tg]'); if (!r) return;
+    var id = r.getAttribute('data-tg');
+    if (HO.off[id]) delete HO.off[id]; else HO.off[id] = 1;
+    saveSess(); renderSess();
   });
   $('hsScan').addEventListener('click', function () { mode = 'ho'; HO.last = ''; $('scanHo').classList.remove('hide'); scanMsg('warn', 'امسح الطلبية وانت بتسلّمها'); renderSess(); openScanner(); });
   document.querySelector('.tabs').addEventListener('click', function (e) {
@@ -321,6 +372,7 @@
     [].forEach.call(document.querySelectorAll('.tabs button'), function (x) { x.classList.toggle('on', x === b); });
     var t = b.getAttribute('data-tab');
     $('tab-ho').classList.toggle('hide', t !== 'ho'); $('tab-ret').classList.toggle('hide', t !== 'ret');
+    $('hsBarBox').classList.toggle('hide', t !== 'ho' || !HO.c);
     if (t === 'ho') loadHo(); else load();
   });
   if (S.token) { show(true); loadHo(); } else show(false);
