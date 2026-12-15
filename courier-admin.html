@@ -234,7 +234,7 @@
     }).join('') : '<div class="sub">كل إشي تمام ✓</div>';
   }
 
-  var KIND = { READY_LATE: 'جاهزة بالفرع وما انستلمت', OUT_LATE: 'معه وتأخر التوصيل', RETURN_LATE: 'لازم ترجع وما رجعت', MISMATCH: 'حالة مش راكبة', DELIVERED_OUTSIDE: 'انسلّمت برّا التطبيق', NO_PICKUP: 'طالعة بدون استلام', DELIVERED_NO_TRACE: 'مسلّمة بدون أثر', EXT_STUCK: 'عالقة عند ميلانو', EXT_NOT_SENT: 'ميلانو: بدون رقم شحنة', PREP_MISSING: 'ناقصها منتجات (التجهيز)', PREP_LATE: 'انطبعت وما جهزت', M_RETURNED_NOT_SCANNED: 'ميلانو رجّعها وما انمسحت', M_CONFLICT: 'تضارب مع ميلانو', M_MISSING: 'مش موجودة عند ميلانو', M_CANCELED_OPEN: 'ميلانو لغاها', M_STALE: 'عالقة عند ميلانو', M_NOT_PICKED: 'ميلانو ما استلمها', M_NOT_SENT: 'ما انبعتت لميلانو', M_RETURN_COMING: 'راجعة من ميلانو', M_DELIVERED_OPEN: 'انسلّمت عند ميلانو', M_COMPLETED_OPEN: 'ميلانو سكّرها بدون دليل', M_COD_MISMATCH: 'مبلغ التحصيل عند ميلانو غلط', M_WE_CANCELED: 'ملغية عنا وميلانو لسا شغّال' };
+  var KIND = { READY_LATE: 'جاهزة بالفرع وما انستلمت', OUT_LATE: 'معه وتأخر التوصيل', RETURN_LATE: 'لازم ترجع وما رجعت', MISMATCH: 'حالة مش راكبة', DELIVERED_OUTSIDE: 'انسلّمت برّا التطبيق', NO_PICKUP: 'طالعة بدون استلام', DELIVERED_NO_TRACE: 'مسلّمة بدون أثر', EXT_STUCK: 'عالقة عند ميلانو', EXT_NOT_SENT: 'ميلانو: بدون رقم شحنة', PREP_MISSING: 'ناقصها منتجات (التجهيز)', PREP_LATE: 'انطبعت وما جهزت', M_RETURNED_NOT_SCANNED: 'ميلانو رجّعها وما انمسحت', M_CONFLICT: 'تضارب مع ميلانو', M_MISSING: 'مش موجودة عند ميلانو', M_CANCELED_OPEN: 'ميلانو لغاها', M_STALE: 'عالقة عند ميلانو', M_NOT_PICKED: 'ميلانو ما استلمها', M_NOT_SENT: 'ما انبعتت لميلانو', M_RETURN_COMING: 'راجعة من ميلانو', M_DELIVERED_OPEN: 'انسلّمت عند ميلانو', M_COMPLETED_OPEN: 'ميلانو سكّرها بدون دليل', M_COD_MISMATCH: 'مبلغ التحصيل عند ميلانو غلط', M_WE_CANCELED: 'ملغية عنا وميلانو لسا شغّال', M_NO_ACCESS: 'ميلانو رافض يعطينا حالتها', M_VANISHED: 'اختفت من ميلانو', M_COD_CHANGED: 'ميلانو غيّر المبلغ', M_STATE_ROLLBACK: 'ميلانو رجّع الحالة لورا', M_SYNC_DOWN: 'الربط مع ميلانو واقف' };
   function watchHtml(list, empty) {
     if (!list.length) return '<div class="sub">' + empty + '</div>';
     return '<div class="scroll"><table><thead><tr><th>الطلب</th><th>المسؤول</th><th>الزبون</th><th>المشكلة</th><th>مدة التأخير</th><th></th></tr></thead><tbody>' + list.map(function (x) {
@@ -302,6 +302,51 @@
       (f.unknown_closed ? L('مسكّرة بدون دليل (مش محسوبة)', f.unknown_closed, 'badtxt') : '') +
       '<div class="sub">«حوّلوها» = حسب حالة ميلانو (money_out). طابقها مع كشف التحويلات من ميلانو / البنك.</div>';
   }
+  function syncPill(h) {
+    if (!h) return '';
+    var t = h.minutes_since_ok == null ? 'ما في قراءة ناجحة' : (h.minutes_since_ok < 1 ? 'آخر قراءة هلأ' : 'آخر قراءة قبل ' + (h.minutes_since_ok < 120 ? h.minutes_since_ok + ' دقيقة' : Math.round(h.minutes_since_ok / 60) + ' ساعة'));
+    return '<span class="pill' + (h.down ? ' bad' : ' ok') + '">' + (h.down ? '⛔ الربط واقف — ' : '') + t + '</span>';
+  }
+  // ===== لوحة ميلانو: كل رقم بيفتح قائمة الطلبيات، وكل طلبية بتفتح سجلها الكامل =====
+  var MB = null;
+  async function openMilanBoard() {
+    openModal('<div class="ctitle"><h2>🛵 لوحة ميلانو</h2><button class="btn ghost sm" data-close type="button" style="width:auto">✕</button></div><div class="sub">جاري التحميل…</div>');
+    try { MB = await api('admin_milan_board', {}, 120000); } catch (er) { guard(er); return; }
+    var g = MB.groups, bad = { not_picked_late: 1, returned_not_scanned: 1, late: 1, deleted: 1, no_access: 1, changed: 1, not_sent: 1 };
+    var tiles = MB.order.map(function (k) { var x = g[k]; return '<button class="kpi' + (x.count && bad[k] ? ' bad' : '') + '" data-mgrp="' + k + '" type="button" style="text-align:right;cursor:pointer"><span>' + esc(x.label) + '</span><b>' + x.count + '</b>' + (x.amount ? '<small>' + money(x.amount) + '</small>' : '') + '</button>'; }).join('');
+    var f = MB.finance || {};
+    $('mbox').innerHTML = '<div class="ctitle"><h2>🛵 لوحة ميلانو</h2><button class="btn ghost sm" data-close type="button" style="width:auto">✕</button></div>' +
+      '<div class="line"><span>الربط مع ميلانو</span>' + syncPill(MB.sync) + '</div>' +
+      (MB.sync && MB.sync.last_fail && MB.sync.down ? '<div class="sub badtxt">آخر خطأ: ' + esc(MB.sync.last_fail.msg || '') + '</div>' : '') +
+      '<div class="kpis" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' + tiles + '</div>' +
+      '<div class="line"><span>الصافي اللي لازم يحوّلوه إلنا (حسب ميلانو)</span><b class="warntxt">' + money(f.net_pending || 0) + '</b></div>' +
+      '<div class="acts"><button class="btn ghost sm" data-msyncnow type="button">🔄 اقرأ من ميلانو هلّق</button><button class="btn ghost sm" data-mhook type="button">🔗 رابط التحديث اللحظي (Webhook)</button></div>' +
+      '<div id="mgList"></div><div class="sub">اضغط على أي رقم لتشوف الطلبيات، وعلى أي طلبية لتشوف سجلها الكامل مع ميلانو.</div>';
+  }
+  function showMilanGroup(k) {
+    var x = MB && MB.groups[k]; if (!x) return;
+    $('mgList').innerHTML = '<h3 style="margin:14px 0 6px">' + esc(x.label) + ' (' + x.count + ')</h3>' + (x.items.length ? x.items.map(function (o) {
+      return '<button type="button" class="line" data-mord="' + esc(o.order_id) + '" style="cursor:pointer;width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:right;font:inherit;color:inherit"><span>#' + esc(o.order_id) + ' — ' + esc(o.customer) + ' · ' + esc(o.area) + '<br><small>' + esc(o.ext_label || o.ext_state || '') + (o.note ? ' · ' + esc(o.note) : '') + ' · ' + esc(o.barcode) + '</small></span><b>' + money(o.cod) + '</b></button>';
+    }).join('') + (x.count > x.items.length ? '<div class="sub">ظاهر أول ' + x.items.length + '</div>' : '') : '<div class="sub">ما في</div>');
+    $('mgList').scrollIntoView({ behavior: 'smooth' });
+  }
+  var KL = { SENT: 'انبعتت (نسخة أصلية)', BASELINE: 'نسخة أصلية', STATE: 'تغيّرت الحالة', COD_CHANGE: '⚠️ ميلانو غيّر المبلغ', FEE_CHANGE: 'ميلانو غيّر الأجرة', MONEY_COLLECTED: '💵 حصّلوا من الزبون', MONEY_TRANSFERRED: '🏦 حوّلوا إلنا', RETURN: 'راجعة',
+    DELETED: '⛔ انحذفت عندهم', NO_ACCESS: '🔒 ما إلنا صلاحية', VANISHED: '⛔ اختفت', RESTORED: 'رجعت تبين', ROLLBACK: '⚠️ رجّعوا الحالة لورا', RESEND: '🔁 إعادة إرسال', OUR_STATUS: 'تغيّرت حالتنا تلقائياً', AMOUNT_CONFIRMED: 'الإدارة أكدت المبلغ' };
+  async function showMilanOrder(id) {
+    openModal('<div class="ctitle"><h2>#' + esc(id) + ' — سجل ميلانو</h2><button class="btn ghost sm" data-close type="button" style="width:auto">✕</button></div><div class="sub">جاري التحميل…</div>');
+    var d; try { d = await api('admin_milan_order', { order_id: id }, 60000); } catch (er) { guard(er); return; }
+    var og = d.original || {}, m = d.meta || {};
+    var lab = function (k) { return esc(KL[k] || k); };
+    $('mbox').innerHTML = '<div class="ctitle"><h2>#' + esc(id) + ' — سجل ميلانو</h2><button class="btn ghost sm" data-back type="button" style="width:auto">← اللوحة</button></div>' +
+      '<div class="line"><span>حالتنا</span><b>' + esc(({ NEW: 'جديدة', SENT_TO_PREP: 'بالتجهيز', READY: 'جاهزة', OUT_FOR_DELIVERY: 'طالعة للتوصيل', POSTPONED: 'مؤجّلة', DELIVERED: 'انسلّمت', RETURNED: 'راجعة', CANCELED: 'ملغية' })[d.status] || d.status) + '</b></div><div class="line"><span>عند ميلانو</span><b>' + esc(d.ext_label || '—') + ' · ' + esc(d.barcode) + '</b></div>' +
+      '<div class="line"><span>المبلغ عنا الآن</span><b>' + (d.paid ? 'مدفوعة' : money(d.price)) + '</b></div>' +
+      '<div class="line"><span>المبلغ الأصلي لما انبعتت</span><b>' + (og.cod_expected != null ? money(og.cod_expected) : '—') + '</b></div>' +
+      '<div class="line"><span>المبلغ عند ميلانو (أول / هلأ)</span><b>' + (m.cod_first !== '' && m.cod_first != null ? money(m.cod_first) : '—') + ' / ' + (m.cod !== '' && m.cod != null ? money(m.cod) : '—') + '</b></div>' +
+      (d.amount_block ? '<div class="sub badtxt">' + esc(d.amount_block) + '</div><div class="acts"><button class="btn sm" data-mamtok="' + esc(id) + '" type="button">✓ تأكدت إن المبلغ انعدّل عند ميلانو</button></div>' : '') +
+      '<h3 style="margin:14px 0 6px">كل الحركات (ما بينمسح منها إشي)</h3>' + (d.ledger.length ? d.ledger.slice().reverse().map(function (r) {
+        return '<div class="line"><span>' + lab(r.kind) + (r.field && r.kind !== 'SENT' && r.kind !== 'BASELINE' ? '<br><small>' + esc(r.field) + ': ' + esc(r.old) + ' ← ' + esc(r.new) + '</small>' : '') + (r.note ? '<br><small>' + esc(r.note) + '</small>' : '') + '</span><b><small>' + esc(new Date(r.at).toLocaleString('en-GB')) + '</small></b></div>';
+      }).join('') : '<div class="sub">ما في حركات مسجّلة</div>');
+  }
   function reconHtml(r) {
     if (!r) return '';
     var s = r.summary || {}, n = function (k) { return s[k] || 0; };
@@ -311,7 +356,11 @@
       ['عنا «راجعة» وعندهم انسلّمت / لسا ماشية', n('M_CONFLICT'), 'bad'],
       ['مبلغ التحصيل عند ميلانو مش مطابق لطلبيتنا', n('M_COD_MISMATCH'), 'bad'],
       ['ملغية عنا وميلانو لسا شغّال فيها / سلّمها', n('M_WE_CANCELED'), 'bad'],
-      ['مش موجودة / انحذفت عندهم', n('M_MISSING'), 'bad'],
+      ['انحذفت / مش موجودة عندهم', n('M_MISSING'), 'bad'],
+      ['ميلانو رافض يعطينا حالتها (صلاحيات)', n('M_NO_ACCESS'), 'bad'],
+      ['اختفت من ردود ميلانو', n('M_VANISHED'), 'bad'],
+      ['ميلانو غيّر مبلغ التحصيل', n('M_COD_CHANGED'), 'bad'],
+      ['ميلانو رجّع الحالة لورا بعد التسليم', n('M_STATE_ROLLBACK'), 'bad'],
       ['لغوها عندهم وعنا مفتوحة', n('M_CANCELED_OPEN'), 'bad'],
       ['ما انبعتت لميلانو (بدون رقم شحنة)', n('M_NOT_SENT'), 'bad'],
       ['جاهزة وما استلموها (+48 ساعة)', n('M_NOT_PICKED'), 'warn'],
@@ -320,12 +369,12 @@
       ['ميلانو سكّرها (completed) وما في دليل تسليم أو إرجاع — اسأل ميلانو', n('M_COMPLETED_OPEN'), 'warn']
     ];
     return '<div class="line" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px"><b>🔁 مطابقة ميلانو (آخر 60 يوم · ' + (r.tracked || 0) + ' شحنة)</b>' +
-      '<span class="pill' + (r.sync_oldest_h > 3 ? ' bad' : ' ok') + '">' + (r.sync_oldest_h > 3 ? 'آخر قراءة قبل ' + r.sync_oldest_h + ' ساعة' : 'القراءة محدّثة') + '</span></div>' +
+      syncPill(r.sync) + '</div>' +
       rows.map(function (x) { return '<div class="line"><span>' + x[0] + '</span><b' + (x[1] && x[2] ? ' class="' + x[2] + 'txt"' : '') + '>' + x[1] + '</b></div>'; }).join('') +
       '<div class="line"><span>مصاري انحصّلت عندهم وما تحوّلت (آخر 60 يوم)</span><b>' + r.money_orders + ' · ' + money(r.money_at_milan) + '</b></div>' +
       finHtml(r.finance) +
       '<div class="sub">التفاصيل بـ «كشف الأخطاء» و«المتأخرة» تحت. الطلبية بتصير «راجعة» عنا بس لما تنمسح بالفرع.</div>' +
-      '<div class="acts"><button class="btn ghost sm" data-mrecon type="button">🔎 افحص المطابقة هلّق</button>' +
+      '<div class="acts"><button class="btn sm" data-mboard type="button">🛵 لوحة ميلانو</button><button class="btn ghost sm" data-mrecon type="button">🔎 افحص المطابقة هلّق</button>' +
       (n('M_DELIVERED_OPEN') ? '<button class="btn ghost sm" data-malign type="button">✓ حدّث ' + n('M_DELIVERED_OPEN') + ' طلبية لـ «انسلّمت» حسب ميلانو</button>' : '') + '</div>';
   }
   // إحصائيات الرواجع والمتابعة مع الزبائن
@@ -576,6 +625,24 @@
     }
     if (t.hasAttribute('data-rstats')) { openReturnsStats(Number(t.getAttribute('data-rstats'))); return; }
     if (t.id === 'retStatsBtn') { openReturnsStats(30); return; }
+    if (t.hasAttribute('data-mboard')) { openMilanBoard(); return; }
+    if (t.getAttribute('data-mgrp')) { showMilanGroup(t.getAttribute('data-mgrp')); return; }
+    if (t.getAttribute('data-mord')) { showMilanOrder(t.getAttribute('data-mord')); return; }
+    if (t.hasAttribute('data-back')) { openMilanBoard(); return; }
+    if (t.getAttribute('data-mamtok')) {
+      if (!confirm('أكيد المبلغ انعدّل عند ميلانو للمبلغ اللي عنا؟ (بينسجّل باسمك، والقراءة الجاية من ميلانو بتتأكد)')) return;
+      try { await api('admin_milan_amount_ok', { order_id: t.getAttribute('data-mamtok') }); M.toast('انسجّل ✓'); showMilanOrder(t.getAttribute('data-mamtok')); } catch (er) { guard(er); }
+      return;
+    }
+    if (t.hasAttribute('data-msyncnow')) {
+      t.disabled = true; t.textContent = '⏳ عم نقرأ من ميلانو…';
+      try { var sn = await api('admin_milan_sync_now', {}, 300000); M.toast('انقرأ ' + (sn.checked || 0) + ' شحنة · تغيّر ' + (sn.changed || 0)); openMilanBoard(); } catch (er) { guard(er); t.disabled = false; }
+      return;
+    }
+    if (t.hasAttribute('data-mhook')) {
+      try { var hk = await api('admin_milan_hook', {}); prompt('ابعت هالرابط لميلانو إذا بيدعموا Webhook (إشعار عند كل تغيير):', hk.url); } catch (er) { guard(er); }
+      return;
+    }
     if (t.hasAttribute('data-mrecon')) {
       t.disabled = true; t.textContent = '⏳ عم نطابق…';
       try { await api('admin_milan_recon', {}, 120000); M.toast('انفحصت المطابقة ✓'); load(); } catch (er) { guard(er); t.disabled = false; }
