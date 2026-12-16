@@ -113,6 +113,7 @@
         <button class="scanbtn hide" id="hsScan" type="button">📷 امسح الطلبية</button>
         <details class="card fold" id="hsListBox"><summary><span>تفاصيل الطلبيات (<span id="hsListN">0</span>)</span></summary><div id="hsList"></div></details>
         <details class="card fold hide" id="hsMissCard"><summary><span>⚠️ ناقصها منتجات — لا تسلّمها (<span id="hsMissN">0</span>)</span></summary><div id="hsMiss"></div></details>
+        <details class="card fold hide" id="hsSusCard" open><summary><span>⚠️ مش محسوبة — تأكد منها بالمحل (<span id="hsSusN">0</span>)</span></summary><div id="hsSus"></div></details>
         <details class="card fold hide" id="hsPendCard"><summary><span>🕓 سلّمتها وبانتظار التأكيد (<span id="hsPendN">0</span>)</span></summary><div id="hsPend"></div></details>
         <div style="height:96px"></div>
       </div>
@@ -264,6 +265,7 @@
         return '<button class="cc" type="button" data-hc="' + esc(g.carrier) + '"><div><div class="nm">' + esc(g.label) + '</div><div class="sub">' +
           (g.ready.length ? g.ready.length + ' طلبية جاهزة للتسليم' : 'ما في جاهز هلأ') + '</div><div style="margin-top:4px">' +
           (g.missing.length ? '<span class="tag warn">⚠️ ' + g.missing.length + ' ناقصة منتجات</span> ' : '') +
+          ((g.suspect || []).length ? '<span class="tag warn">⚠️ ' + g.suspect.length + ' مش محسوبة</span> ' : '') +
           (g.pending.length ? '<span class="tag">🕓 ' + g.pending.reduce(function (a, p) { return a + p.count; }, 0) + ' بانتظار تأكيد</span>' : '') +
           '</div></div><div class="n">' + g.ready.length + '</div></button>';
       }).join('') || '<div class="sub">ما في مندوبين</div>';
@@ -313,6 +315,8 @@
       return row(x, lead, on ? '' : 'off', HO.mode === 'pick');
     }).join('') || '<div class="sub">ما في</div>';
     $('hsMissCard').classList.toggle('hide', !g.missing.length); $('hsMissN').textContent = g.missing.length; $('hsMiss').innerHTML = g.missing.map(function (x) { return row(x); }).join('');
+    var sus = g.suspect || [];
+    $('hsSusCard').classList.toggle('hide', !sus.length); $('hsSusN').textContent = sus.length; $('hsSus').innerHTML = sus.map(function (x) { return row(x); }).join('');
     $('hsPendCard').classList.toggle('hide', !g.pending.length); $('hsPendN').textContent = g.pending.reduce(function (a, p) { return a + p.count; }, 0);
     $('hsPend').innerHTML = g.pending.map(function (p) { return '<div class="row"><div><b>' + p.count + ' طلبيات</b> — ' + esc(M.when(p.at)) + '<div class="sub">' + (p.status === 'MILAN_SENT' ? 'ميلانو بيأكد من نظامهم' : 'المندوب لسا ما أكد بالتطبيق') + '</div></div></div>'; }).join('');
     $('scanCount').textContent = n + ' من ' + total;
