@@ -428,11 +428,16 @@
     var cls = { AT_BRANCH: 'ok', PREP: '', OUT: '', AT_WAREHOUSE: '', POSTPONED: 'warn', RETURN_WITH_COURIER: 'bad' }[o.cstate] || '';
     return '<span class="tag ' + cls + '">' + esc(LABELS[o.cstate] || o.cstate_label || o.cstate) + '</span>';
   }
+  // تأكيد الفرع إنه سلّمك الطلبية (بعد ما استلمتها)
+  function staffTag(o) {
+    if (!o.picked_at || o.staff_ok === undefined || o.cstate === 'AT_BRANCH') return '';
+    return o.staff_ok ? ' <span class="tag ok">✓ الفرع أكد التسليم' + (o.staff_by ? ' (' + esc(o.staff_by) + ')' : '') + '</span>' : ' <span class="tag warn">⏳ بانتظار تأكيد الفرع</span>';
+  }
   function head(o, selectable, checked) {
     var h = '';
     if (selectable) h += '<input type="checkbox" class="check"' + (checked ? ' checked' : '') + ' tabindex="-1" aria-label="اختيار">';
     h += '<div class="top"><div><div class="name">' + esc(o.name || '-') + '</div><div class="id">#' + esc(o.order_id) + '</div>' +
-      stateTag(o) + (S.fresh[o.order_id] ? ' <span class="tag new">جديد</span>' : '') + (pendingFor(o.order_id) ? ' <span class="tag warn">⏳ بانتظار الإرسال</span>' : '') + '</div>' + moneyTag(o) + '</div>';
+      stateTag(o) + staffTag(o) + (S.fresh[o.order_id] ? ' <span class="tag new">جديد</span>' : '') + (pendingFor(o.order_id) ? ' <span class="tag warn">⏳ بانتظار الإرسال</span>' : '') + '</div>' + moneyTag(o) + '</div>';
     h += '<div class="addr">📍 ' + esc([o.area, o.address].filter(Boolean).join(' - ') || '-') + '</div>';
     if (o.products) h += '<div class="prod">' + esc(o.products) + '</div>';
     return h;

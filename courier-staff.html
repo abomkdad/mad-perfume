@@ -115,6 +115,12 @@
           <div class="ctr"><div class="big" id="hsCount">0</div><div class="sub" id="hsSub"></div></div>
           <div class="hres warn hide" id="hsMissNote" style="margin:8px 0 0;font-size:14px"></div>
         </div>
+        <div class="card hide" id="hsSelfCard" style="margin-bottom:8px;border:2px solid var(--bad)">
+          <h2 style="margin:0 0 4px;color:var(--bad)">✋ استلمها بتطبيقه — أكّد إنك سلّمته (<span id="hsSelfN">0</span>)</h2>
+          <div class="sub" style="margin-bottom:6px">المندوب سجّل إنه أخذ هدول من تطبيقه. أكّد إنك فعلاً سلّمتهن إله — شيل العلامة عن أي طلبية ما سلّمتها (بتوصل للإدارة).</div>
+          <div id="hsSelf"></div>
+          <button class="btn" id="hsSelfGo" type="button" style="margin-top:8px">✓ أكّد إني سلّمتهن</button>
+        </div>
         <div class="modes" id="hsModes">
           <button type="button" data-m="count" class="on">✓ عدّيت وسلّمت</button>
           <button type="button" data-m="pick">سلّمت أقل</button>
@@ -397,6 +403,7 @@
           (g.ready.length ? g.ready.length + ' طلبية جاهزة للتسليم' : 'ما في جاهز هلأ') + '</div><div style="margin-top:4px">' +
           (g.missing.length ? '<span class="tag warn">⚠️ ' + g.missing.length + ' ناقصة منتجات</span> ' : '') +
           ((g.suspect || []).length ? '<span class="tag warn">⚠️ ' + g.suspect.length + ' مش محسوبة</span> ' : '') +
+          ((g.self || []).length ? '<span class="tag bad">✋ ' + g.self.length + ' استلمها بتطبيقه — أكّد</span> ' : '') +
           (g.pending.length ? '<span class="tag">🕓 ' + g.pending.reduce(function (a, p) { return a + p.count; }, 0) + ' بانتظار تأكيد</span>' : '') +
           '</div></div><div class="n">' + g.ready.length + '</div></button>';
       }).join('') || '<div class="sub">ما في مندوبين</div>';
@@ -446,6 +453,13 @@
       return row(x, lead, on ? '' : 'off', HO.mode === 'pick');
     }).join('') || '<div class="sub">ما في</div>';
     $('hsMissCard').classList.toggle('hide', !g.missing.length); $('hsMissN').textContent = g.missing.length; $('hsMiss').innerHTML = g.missing.map(function (x) { return row(x); }).join('');
+    var self = g.self || [];
+    Object.keys(HO.selfOff || {}).forEach(function (k) { if (!self.some(function (x) { return x.order_id === k; })) delete HO.selfOff[k]; });
+    $('hsSelfCard').classList.toggle('hide', !self.length); $('hsSelfN').textContent = self.length;
+    $('hsSelf').innerHTML = self.map(function (x) { var on = !(HO.selfOff || {})[x.order_id]; return '<div data-stg="' + esc(x.order_id) + '" style="cursor:pointer">' + row(x, '<input type="checkbox" class="ck"' + (on ? ' checked' : '') + ' tabindex="-1">', on ? '' : 'off') + '</div>'; }).join('');
+    var sn = self.filter(function (x) { return !(HO.selfOff || {})[x.order_id]; }).length;
+    $('hsSelfGo').disabled = !sn || HO.selfSending;
+    $('hsSelfGo').textContent = HO.selfSending ? 'جاري التسجيل…' : !sn ? 'اختار اللي سلّمتها' : '✓ أكّد إني سلّمت ' + (sn === 1 ? 'الطلبية' : 'الـ' + sn) + ' لـ' + g.label;
     var sus = g.suspect || [];
     $('hsSusCard').classList.toggle('hide', !sus.length); $('hsSusN').textContent = sus.length; $('hsSus').innerHTML = sus.map(function (x) { return row(x); }).join('');
     $('hsPendCard').classList.toggle('hide', !g.pending.length); $('hsPendN').textContent = g.pending.reduce(function (a, p) { return a + p.count; }, 0);
@@ -490,6 +504,28 @@
       HO.sending = false; closeSess();
     } catch (e) { HO.sending = false; if (!(e && e.net)) M.store.set(opKey, null); guard(e); renderSess(); }
   }
+  $('hsSelf').addEventListener('click', function (e) {
+    var r = e.target.closest('[data-stg]'); if (!r) return;
+    var id = r.getAttribute('data-stg'); HO.selfOff = HO.selfOff || {};
+    if (HO.selfOff[id]) delete HO.selfOff[id]; else HO.selfOff[id] = 1;
+    renderSess();
+  });
+  $('hsSelfGo').addEventListener('click', async function () {
+    var g = grp(); if (!g || HO.selfSending) return;
+    var sel = (g.self || []).filter(function (x) { return !(HO.selfOff || {})[x.order_id]; }); if (!sel.length) return;
+    var left = (g.self || []).length - sel.length;
+    if (!confirm('بتأكد إنك سلّمت ' + sel.length + ' طلبيات لـ' + g.label + '؟' + (left ? '\n' + left + ' اللي شلت علامتهن بيضلّوا هون وبيوصلوا للإدارة.' : ''))) return;
+    HO.selfSending = true; renderSess();
+    var opKey = HKEY(HO.c) + '_sop', op = M.store.get(opKey) || {};
+    var idsKey = sel.map(function (x) { return x.order_id; }).sort().join(',');
+    if (!op.id || op.ids !== idsKey) { op = { id: 'sa' + Date.now() + Math.random().toString(36).slice(2, 7), ids: idsKey }; M.store.set(opKey, op); }
+    try {
+      var r = await api('staff_handoff_after', { carrier: HO.c, order_ids: sel.map(function (x) { return x.order_id; }), op_id: op.id }, 120000);
+      M.store.set(opKey, null); HO.selfOff = {};
+      M.toast('انسجّل: أكدت تسليم ' + r.count + ' طلبيات لـ' + g.label + ' ✓');
+      HO.selfSending = false; await loadHo();
+    } catch (e) { HO.selfSending = false; if (!(e && e.net)) M.store.set(opKey, null); guard(e); renderSess(); }
+  });
   $('hoCards').addEventListener('click', function (e) { var b = e.target.closest('[data-hc]'); if (b) openSess(b.getAttribute('data-hc')); });
   $('hsBack').addEventListener('click', closeSess);
   $('hsSubmit').addEventListener('click', hoSubmit);
