@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<title>MAD זכיינים</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700;900&family=IBM+Plex+Sans+Arabic:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0a0a0a;--paper:#fff;--soft:#f5f5f3;--line:#e7e6e2;--mute:#8a8984;--ok:#0f7a43;--bad:#b3261e;--warn:#a05a00;--r:16px;--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--soft);color:var(--ink);font-family:Heebo,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:15px;line-height:1.45}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+/* ---------- shell */
+#app{min-height:100%;display:flex;flex-direction:column}
+.top{position:sticky;top:0;z-index:30;background:var(--ink);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:12px}
+.brand{font-weight:900;letter-spacing:.34em;font-size:19px;padding-inline-start:.34em}
+.brand small{display:block;font-weight:300;letter-spacing:.2em;font-size:9px;opacity:.6;margin-top:-2px}
+.top .sp{flex:1}
+.who{text-align:start;line-height:1.2;min-width:0}
+.who b{display:block;font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38vw}
+.who span{font-size:11px;opacity:.6}
+.icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;position:relative;transition:background .2s}
+.icon:hover{background:#ffffff1a}.icon svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.dot{position:absolute;top:6px;inset-inline-end:6px;min-width:17px;height:17px;border-radius:9px;background:#fff;color:#000;font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 4px}
+.branch{background:#ffffff14;color:#fff;border:1px solid #ffffff2b;border-radius:10px;padding:7px 10px;max-width:42vw}
+.branch option{color:#000}
+.tabs{position:sticky;top:calc(env(safe-area-inset-top) + 60px);z-index:20;background:var(--paper);border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:0 10px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{padding:13px 12px;white-space:nowrap;color:var(--mute);font-weight:500;position:relative;transition:color .2s}
+.tab.on{color:var(--ink)}.tab.on:after{content:"";position:absolute;inset-inline:10px;bottom:0;height:2px;background:var(--ink);border-radius:2px;animation:grow .3s var(--ease)}
+.tab i{font-style:normal;background:var(--ink);color:#fff;border-radius:9px;font-size:10px;padding:1px 6px;margin-inline-start:5px}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+main{flex:1;padding:16px;max-width:1180px;width:100%;margin:0 auto;animation:in .35s var(--ease)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h2{font-size:20px;font-weight:700;margin:4px 0 14px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.grid{display:grid;gap:12px}
+.row{display:flex;align-items:center;gap:10px}.wrap{flex-wrap:wrap}.sp{flex:1}
+.mut{color:var(--mute);font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:12px 18px;font-weight:700;background:var(--ink);color:#fff;transition:transform .15s var(--ease),opacity .2s;min-height:46px}
+.btn:active{transform:scale(.97)}.btn[disabled]{opacity:.35;pointer-events:none}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--ink)}
+.btn.soft{background:var(--soft);color:var(--ink)}.btn.bad{background:var(--bad)}.btn.ok{background:var(--ok)}.btn.sm{padding:8px 12px;min-height:36px;font-size:13px;border-radius:10px}
+.in{width:100%;border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:12px 14px;outline:0;transition:border-color .2s,box-shadow .2s}
+.in:focus{border-color:var(--ink);box-shadow:0 0 0 3px #0000000f}
+label.f{display:grid;gap:6px;font-size:13px;color:var(--mute)}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:500;border:1px solid var(--line);background:var(--soft);white-space:nowrap}
+.pill.s-AT_WAREHOUSE,.pill.s-PREPARING{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pill.s-UPDATED_AFTER_PRINT{background:#fff3d6;border-color:#e6b955;color:var(--warn)}
+.pill.s-READY{background:#e5f5ec;border-color:#9bd3b3;color:var(--ok)}
+.pill.s-CANCELLED,.pill.s-REJECTED{background:#fdeceb;border-color:#f0b4af;color:var(--bad)}
+.pill.s-PENDING_OWNER,.pill.s-NEEDS_EDIT{background:#fff;border-color:var(--ink)}
+/* ---------- login */
+.login{min-height:100vh;display:grid;place-items:center;background:var(--ink);color:#fff;padding:24px}
+.login form{width:min(380px,100%);display:grid;gap:14px;animation:in .6s var(--ease)}
+.login .brand{font-size:44px;text-align:center;margin-bottom:2px}.login .brand small{font-size:11px;margin-top:4px}
+.login .in{background:#161616;border-color:#2b2b2b;color:#fff}.login .in:focus{border-color:#fff;box-shadow:none}
+.login .btn{background:#fff;color:#000}.err{color:#ff9a93;font-size:13px;min-height:20px;text-align:center}
+/* ---------- catalog */
+.tools{display:flex;gap:8px;margin-bottom:12px;position:sticky;top:calc(env(safe-area-inset-top) + 108px);z-index:10;background:var(--soft);padding:6px 0}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:7px 14px;white-space:nowrap;font-size:13px;transition:all .2s}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px;padding-bottom:120px}
+.p{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;transition:transform .25s var(--ease),box-shadow .25s,border-color .2s}
+.p.has{border-color:var(--ink);box-shadow:0 6px 22px #00000014}
+.p .ph{aspect-ratio:1;background:#fafaf8 center/contain no-repeat;position:relative}
+.p .ph b{position:absolute;top:8px;inset-inline-start:8px;background:var(--ink);color:#fff;border-radius:8px;font-size:11px;padding:2px 7px;letter-spacing:.04em}
+.p .ph em{position:absolute;bottom:8px;inset-inline-end:8px;font-style:normal;font-size:11px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:1px 6px}
+.p .bd{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;flex:1}
+.p .nm{font-size:13px;font-weight:500;line-height:1.3;min-height:34px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.p .pr{font-weight:700}
+.qty{display:flex;align-items:center;border:1px solid var(--ink);border-radius:12px;overflow:hidden;height:40px;margin-top:auto}
+.qty button{width:40px;height:100%;font-size:20px;font-weight:300}.qty button:active{background:var(--soft)}
+.qty input{flex:1;min-width:0;text-align:center;border:0;outline:0;background:none;font-weight:700;-moz-appearance:textfield}
+.qty input::-webkit-outer-spin-button,.qty input::-webkit-inner-spin-button{-webkit-appearance:none}
+.add{height:40px;border-radius:12px;background:var(--soft);font-weight:500;margin-top:auto;transition:background .2s}.add:active{background:var(--line)}
+.bar{position:fixed;inset-inline:0;bottom:0;z-index:25;background:var(--ink);color:#fff;padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);display:flex;align-items:center;gap:12px;transform:translateY(110%);transition:transform .4s var(--ease);box-shadow:0 -10px 30px #0003}
+.bar.show{transform:none}.bar .btn{background:#fff;color:#000}.bar .btn.ghost{background:transparent;color:#fff;border-color:#ffffff66}
+.bar .tot b{font-size:18px}.bar .tot span{display:block;font-size:12px;opacity:.65}
+.save{font-size:12px;opacity:.8;display:flex;align-items:center;gap:6px}.save:before{content:"";width:7px;height:7px;border-radius:50%;background:#7ddba1}
+.save.busy:before{background:#ffd27a;animation:pulse 1s infinite}.save.off:before,.save.dirty:before{background:#ff9a93}
+@keyframes pulse{50%{opacity:.3}}
+.banner{border-radius:var(--r);padding:12px 14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;border:1px solid}
+.banner.w{background:#fff3d6;border-color:#e6b955;color:#6b3d00}.banner.b{background:#fdeceb;border-color:#f0b4af;color:var(--bad)}.banner.k{background:var(--ink);color:#fff;border-color:var(--ink)}
+.banner.w.live,.banner.b.live{animation:glow 1.6s infinite}@keyframes glow{50%{box-shadow:0 0 0 6px #e6b95533}}
+/* ---------- orders */
+.o{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:grid;gap:8px;text-align:start;width:100%;transition:transform .2s var(--ease),box-shadow .2s}
+.o:hover{box-shadow:0 8px 24px #0000000f;transform:translateY(-1px)}
+.o .id{font-weight:700;letter-spacing:.02em}.o.alert{border-color:#e6b955;box-shadow:0 0 0 3px #e6b95533}.o.stop{border-color:var(--bad);box-shadow:0 0 0 3px #b3261e22}
+.o .new{background:var(--ink);color:#fff;border-radius:6px;font-size:10px;padding:1px 6px;letter-spacing:.1em}
+.sec{font-size:12px;letter-spacing:.14em;color:var(--mute);margin:18px 0 8px;display:flex;align-items:center;gap:8px}.sec:after{content:"";flex:1;height:1px;background:var(--line)}
+.empty{text-align:center;color:var(--mute);padding:46px 10px}
+.cols{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+/* ---------- sheet */
+.veil{position:fixed;inset:0;background:#0007;z-index:50;opacity:0;pointer-events:none;transition:opacity .3s}
+.veil.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;z-index:51;background:var(--paper);inset-inline:0;bottom:0;max-height:92vh;border-radius:22px 22px 0 0;transform:translateY(105%);transition:transform .45s var(--ease);display:flex;flex-direction:column}
+.sheet.on{transform:none}
+.sheet .hd{padding:16px 18px 10px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.sheet .bdy{padding:16px 18px;overflow:auto;-webkit-overflow-scrolling:touch}
+.sheet .ft{padding:12px 18px calc(env(safe-area-inset-bottom) + 12px);border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap}
+.sheet .ft .btn{flex:1;min-width:140px}
+@media(min-width:760px){.sheet{left:0;right:auto;top:0;bottom:0;width:540px;max-height:none;border-radius:0;transform:translateX(-105%)}.sheet.on{transform:none;box-shadow:20px 0 60px #0003}}
+table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:start;font-size:14px}th{font-size:12px;color:var(--mute);font-weight:500}
+tr.add td{background:#e5f5ec;color:var(--ok)}tr.del td{background:#fdeceb;color:var(--bad);text-decoration:line-through}tr.chg td{background:#fff8e6}
+.old{text-decoration:line-through;color:var(--bad);margin-inline-end:6px}.neu{color:var(--ok);font-weight:700}
+.tl{display:grid;gap:10px;margin-top:8px}.tl div{padding-inline-start:14px;border-inline-start:2px solid var(--line);font-size:13px}.tl b{display:block}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.kpi .card b{display:block;font-size:28px;font-weight:900;line-height:1.1}.kpi .card span{font-size:12px;color:var(--mute)}
+.toast{position:fixed;z-index:80;inset-inline:16px;bottom:calc(env(safe-area-inset-bottom) + 90px);margin:auto;max-width:420px;background:var(--ink);color:#fff;border-radius:14px;padding:13px 16px;text-align:center;transform:translateY(30px);opacity:0;transition:all .35s var(--ease);pointer-events:none}
+.toast.on{transform:none;opacity:1}.toast.bad{background:var(--bad)}
+.skel{height:86px;border-radius:var(--r);background:linear-gradient(90deg,#eee 25%,#f7f7f7 37%,#eee 63%);background-size:400% 100%;animation:sh 1.2s infinite}@keyframes sh{0%{background-position:100% 0}100%{background-position:0 0}}
+@media print{body{background:#fff}#app,.veil,.toast{display:none!important}#print{display:block!important}}
+#print{display:none;padding:10mm;font-size:12pt;direction:rtl}#print h1{font-size:18pt;margin:0 0 4mm;letter-spacing:.2em}#print td,#print th{border:1px solid #000;padding:2mm}
+/* ---------- live state: what is happening with the server right now */
+.btn.busy{pointer-events:none;opacity:.75}
+.btn.busy:before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-inline-end-color:transparent;animation:spin .7s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+#net{position:fixed;z-index:60;top:calc(env(safe-area-inset-top) + 64px);inset-inline:0;margin:auto;width:max-content;max-width:92vw;background:var(--ink);color:#fff;border-radius:999px;padding:7px 14px;font-size:12.5px;display:flex;align-items:center;gap:8px;box-shadow:0 8px 24px #0003;opacity:0;transform:translateY(-8px);pointer-events:none;transition:opacity .2s,transform .2s}
+#net.on{opacity:1;transform:none}
+#net.warn{background:var(--warn)}
+#net i{width:12px;height:12px;border-radius:50%;border:2px solid #fff;border-inline-end-color:transparent;animation:spin .7s linear infinite;flex:none}
+.pill.closing{background:var(--ink);color:#fff;display:inline-flex;align-items:center;gap:6px}.pill.closing i{width:10px;height:10px;border-radius:50%;border:2px solid #fff;border-inline-end-color:transparent;animation:spin .7s linear infinite}
+/* ---------- language */
+body.ar{font-family:"IBM Plex Sans Arabic",Heebo,system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+body.ar *{letter-spacing:0!important}
+body.ar .brand{letter-spacing:.34em!important}
+body.ar .brand small{letter-spacing:0!important;font-weight:400;font-size:10px}
+.lang{display:inline-flex;border:1px solid #fff3;border-radius:999px;overflow:hidden;flex:none}
+.lang button{padding:5px 10px;font-size:12px;font-weight:500;color:#fff9;line-height:1.2}
+.lang button.on{background:#fff;color:var(--ink)}
+.login .lang{align-self:center;border-color:var(--line);margin-bottom:4px}
+.login .lang button{color:var(--mute)}
+.login .lang button.on{background:var(--ink);color:#fff}
+@media(max-width:560px){.top{gap:8px;padding-inline:12px}.top .lang button{padding:5px 7px;font-size:11px}.who span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30vw}.who b{max-width:30vw}}
+.bar:not(.show){box-shadow:none}
+</style>
+</head>
+<body>
+<div id="app"></div><div class="veil" id="veil"></div><div class="sheet" id="sheet"></div><div id="net"></div><div class="toast" id="toast"></div><div id="print"></div>
+<meta name="robots" content="noindex,nofollow"><link rel="manifest" href="/storeg-test.webmanifest"><link rel="apple-touch-icon" href="/storeg-test-icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="MAD TEST"><script>window.MAD_API_URL='https://script.google.com/macros/s/AKfycbxXonPFJGJUJ4Esiy-cLw2L77bhVefFlafxfJbRBtoUwSNYBq9sryy0mS7S9LRk9yuz/exec';window.MAD_SW_URL='/storeg-sw.js';window.MAD_SW_SCOPE='/storeg-test';</script><script>
+(function(){
+'use strict';
+var LANG = 'he', AR = /*AR-BEGIN*/{"טיוטה":"مسودة","ממתינה לאישור זכיין":"بانتظار اعتماد صاحب الامتياز","נדרשת עריכה":"مطلوب تعديل","התקבלה במחסן":"وصلت إلى المخزن","בהכנה":"قيد التحضير","עודכנה לאחר הדפסה":"عُدّلت بعد الطباعة","ההזמנה מוכנה":"الطلبية جاهزة","הזמנה בוטלה":"طلبية ملغاة","נדחתה":"مرفوضة","מנהל ראשי":"المدير العام","זכיין":"صاحب الامتياز","עובד סניף":"موظف فرع","מחסן":"المخزن","הזמנה חדשה ממתינה לאישורך":"طلبية جديدة بانتظار اعتمادك","הזכיין אישר את ההזמנה":"اعتمد صاحب الامتياز الطلبية","הזכיין דחה את ההזמנה":"رفض صاحب الامتياز الطلبية","ההזמנה הוחזרה לעריכה":"أُعيدت الطلبية للتعديل","הזמנה חדשה התקבלה במחסן":"وصلت طلبية جديدة إلى المخزن","המחסן התחיל בהכנה":"بدأ المخزن بتحضير الطلبية","הסניף עדכן הזמנה":"عدّل الفرع طلبية","הסניף עדכן הזמנה שכבר הודפסה":"عدّل الفرع طلبية سبق أن طُبعت","הסניף ביטל הזמנה":"ألغى الفرع طلبية","הזמנה מודפסת בוטלה, יש להפסיק הכנה":"أُلغيت طلبية مطبوعة، يجب إيقاف التحضير","דק׳":"د","שע׳":"س","שגיאה":"حدث خطأ","מאשר מול המלאי…":"جارٍ التأكيد وخصم المخزون…","ההזמנה לא נשלחה":"لم تُرسل الطلبية","מלאי חסר במחסן":"نقص في مخزون المخزن","המחסן מחזיק כרגע פחות מהכמות שהוזמנה במוצרים הבאים. ההזמנה עדיין לא נשלחה.":"الكمية المتوفرة حالياً في المخزن أقل من المطلوب في المنتجات التالية. الطلبية لم تُرسل بعد.","הוזמן":"المطلوب","במלאי":"المتوفر","חזרה לעריכה":"العودة للتعديل","שליחה בכל זאת":"إرسال على أي حال","חלק מהמוצרים אינם זמינים במלאי בכמות המבוקשת":"بعض المنتجات غير متوفرة في المخزون بالكمية المطلوبة","מסנכרן עם השרת…":"جارٍ المزامنة مع الخادم…","המערכת עמוסה כרגע, מנסה שוב…":"النظام مشغول حالياً، جارٍ إعادة المحاولة…","אין חיבור, מנסה שוב…":"لا يوجد اتصال، جارٍ إعادة المحاولة…","אין חיבור לאינטרנט":"لا يوجد اتصال بالإنترنت","זכיינים":"أصحاب الامتياز","שם משתמש":"اسم المستخدم","סיסמה":"كلمة المرور","כניסה":"دخول","בחירת סיסמה אישית":"اختيار كلمة مرور شخصية","שלום":"مرحباً","הסיסמה שקיבלת זמנית. יש לבחור סיסמה אישית כדי להמשיך.":"كلمة المرور التي استلمتها مؤقتة. يجب اختيار كلمة مرور شخصية للمتابعة.","הסיסמה הזמנית":"كلمة المرور المؤقتة","סיסמה חדשה (8 תווים לפחות)":"كلمة مرور جديدة (8 أحرف على الأقل)","אימות סיסמה חדשה":"تأكيد كلمة المرور الجديدة","שמירה וכניסה":"حفظ ودخول","התנתקות":"تسجيل الخروج","הסיסמאות אינן תואמות":"كلمتا المرور غير متطابقتين","הסיסמה נשמרה":"تم حفظ كلمة المرور","הזמנה חדשה":"طلبية جديدة","הזמנות פעילות":"الطلبيات النشطة","ארכיון":"الأرشيف","התראות":"الإشعارات","ניהול עובדים":"إدارة الموظفين","ניהול סניפים ומשתמשים":"إدارة الفروع والمستخدمين","לוח מחסן":"لوحة المخزن","לוח בקרה":"لوحة المتابعة","סניפים":"الفروع","הגדרות":"الإعدادات","יומן פעולות":"سجل العمليات","מצב זכיין":"وضع صاحب الامتياز","מצב עובד":"وضع الموظف","פתיחת מחירים":"فتح الأسعار","נעילת מחירים":"قفل الأسعار","החשבון שלי":"حسابي","החלפת סיסמה":"تغيير كلمة المرور","סיסמה נוכחית":"كلمة المرور الحالية","סיסמה חדשה":"كلمة مرور جديدة","שמירת סיסמה":"حفظ كلمة المرور","הסיסמה הוחלפה":"تم تغيير كلمة المرور","המחירים ננעלו":"تم قفل الأسعار","יש להזין את הסיסמה שלך כדי לחזור למצב זכיין.":"أدخل كلمة مرورك للعودة إلى وضع صاحب الامتياز.","הזכיין מזין את פרטיו כדי לפתוח מחירים במכשיר זה. המחירים יינעלו אוטומטית לאחר":"يُدخل صاحب الامتياز بياناته لفتح الأسعار على هذا الجهاز. تُقفل الأسعار تلقائياً بعد","דקות ללא שימוש.":"دقائق من عدم الاستخدام.","שם משתמש של הזכיין":"اسم مستخدم صاحب الامتياز","פתיחה":"فتح","מצב זכיין פעיל":"وضع صاحب الامتياز مفعّل","הזמנה חדשה התקבלה":"وصلت طلبية جديدة","לא משויך סניף לחשבון זה":"لا يوجد فرع مرتبط بهذا الحساب","לא ניתן לטעון את הקטלוג":"تعذّر تحميل الكتالوج","עריכת הזמנה":"تعديل الطلبية","שנמצאת במחסן":"الموجودة في المخزن","ביטול עריכה":"إلغاء التعديل","עריכת הזמנה של":"تعديل طلبية","עובד":"موظف","לפני אישור":"قبل الاعتماد","הזכיין ביקש תיקון:":"طلب صاحب الامتياز تصحيحاً:","חיפוש לפי שם או קוד":"بحث بالاسم أو الرمز","הכול":"الكل","בסל":"في السلة","אזל":"نفد","הוספה":"إضافة","לא נמצאו מוצרים":"لم يُعثر على منتجات","עדכון ההזמנה במחסן":"تحديث الطلبية في المخزن","שמירה":"حفظ","אישור ושליחה למחסן":"اعتماد وإرسال إلى المخزن","שליחה למחסן":"إرسال إلى المخزن","שליחה לאישור הזכיין":"إرسال لاعتماد صاحب الامتياز","יח׳":"قطعة","מוצרים":"منتجات","נשמר בהצלחה":"تم الحفظ","שומר…":"جارٍ الحفظ…","השינויים טרם נשמרו":"التغييرات لم تُحفظ بعد","ההזמנה עודכנה במחסן":"تم تحديث الطلبية في المخزن","השינויים נשמרו":"تم حفظ التغييرات","ההזמנה אושרה ונשלחה למחסן":"تم اعتماد الطلبية وإرسالها إلى المخزن","לא נשמר":"لم يتم الحفظ","מוצרים שאינם זמינים הוסרו:":"أُزيلت منتجات غير متوفرة:","ההזמנה נשלחה למחסן":"تم إرسال الطلبية إلى المخزن","ההזמנה נשלחה לאישור הזכיין":"تم إرسال الطلبية لاعتماد صاحب الامتياز","ממתינות לאישור":"بانتظار الاعتماد","עודכנו לאחר הדפסה":"عُدّلت بعد الطباعة","במחסן":"في المخزن","טיוטות":"المسودات","אין הזמנות פעילות":"لا توجد طلبيات نشطة","יש להפסיק הכנה:":"يجب إيقاف التحضير:","הזמנות מודפסות בוטלו על ידי הסניף":"طلبيات مطبوعة ألغاها الفرع","שימו לב:":"تنبيه:","הזמנות עודכנו לאחר ההדפסה. הדף שהודפס אינו בתוקף עד לאישור קבלת השינויים":"طلبيات عُدّلت بعد الطباعة. الورقة المطبوعة غير صالحة إلى حين تأكيد استلام التغييرات","הזמנות חדשות":"طلبيات جديدة","חדש":"جديد","אין הזמנות חדשות":"لا توجد طلبيات جديدة","אין הזמנות בהכנה":"لا توجد طلبيات قيد التحضير","מספר הזמנה או מוצר":"رقم الطلبية أو المنتج","כל הסטטוסים":"جميع الحالات","חיפוש":"بحث","הזמנות":"طلبيات","עוד":"المزيد","לא נמצאו הזמנות":"لم يُعثر على طلبيات","אין התראות":"لا توجد إشعارات","סגירה":"إغلاق","קוד":"الرمز","מוצר":"المنتج","כמות":"الكمية","מחיר":"السعر","סה״כ":"المجموع","נוסף":"أُضيف","הוסר":"أُزيل","הזמנה":"طلبية","גרסה":"الإصدار","ההזמנה עודכנה לאחר ההדפסה.":"عُدّلت الطلبية بعد الطباعة.","הודפסה גרסה":"الإصدار المطبوع","הגרסה העדכנית":"الإصدار الحالي","עודכן על ידי":"عدّلها","הדף שהודפס אינו בתוקף.":"الورقة المطبوعة غير صالحة.","ההזמנה בוטלה":"أُلغيت الطلبية","לאחר הדפסה. יש להפסיק את ההכנה.":"بعد الطباعة. يجب إيقاف التحضير.","סיבה:":"السبب:","הערת הזכיין:":"ملاحظة صاحب الامتياز:","סיבת הדחייה:":"سبب الرفض:","סה״כ לפני מע״מ":"المجموع قبل الضريبة","הערה:":"ملاحظة:","היסטוריה":"السجل","נוצרה":"أُنشئت","נשלחה":"أُرسلت","נשלחה למחסן":"أُرسلت إلى المخزن","עודכנה":"عُدّلت","הודפסה":"طُبعت","מוכנה":"جاهزة","זמן הכנה":"مدة التحضير","הדפסה והתחלת הכנה":"طباعة وبدء التحضير","הדפסה חוזרת":"إعادة الطباعة","אישור סיום הכנת הזמנה":"تأكيد انتهاء تحضير الطلبية","לאשר שההזמנה מוכנה? המלאי יעודכן.":"هل تؤكد أن الطلبية جاهزة؟ سيتم تحديث المخزون.","הדפסת גרסה אחרונה":"طباعة الإصدار الأخير","הדפסת שינויים בלבד":"طباعة التغييرات فقط","אישור קבלת השינויים":"تأكيد استلام التغييرات","השינויים אושרו":"تم تأكيد التغييرات","אישור: ההכנה הופסקה":"تأكيد: تم إيقاف التحضير","המשך עריכה":"متابعة التعديل","מחיקת טיוטה":"حذف المسودة","לבטל את הטיוטה?":"هل تريد إلغاء المسودة؟","טיוטה בוטלה":"أُلغيت المسودة","הטיוטה בוטלה":"تم إلغاء المسودة","עריכה":"تعديل","החזרה לעובד":"إعادة إلى الموظف","מה צריך לתקן?":"ما المطلوب تصحيحه؟","ההזמנה הוחזרה לעובד":"أُعيدت الطلبية إلى الموظف","דחייה":"رفض","סיבת הדחייה":"سبب الرفض","ההזמנה נדחתה":"تم رفض الطلبية","עריכת ההזמנה":"تعديل الطلبية","ביטול ההזמנה":"إلغاء الطلبية","סיבת הביטול":"سبب الإلغاء","הזמנה חוזרת":"إعادة الطلب","המוצרים נוספו לסל. מחירים וזמינות יעודכנו לפי הקטלוג הנוכחי":"أُضيفت المنتجات إلى السلة. الأسعار والتوفر حسب الكتالوج الحالي","שינוי כמות":"تغيير الكمية","דף שינויים בלבד":"ورقة التغييرات فقط","הדף הקודם אינו בתוקף":"الورقة السابقة غير صالحة","שינוי":"التغيير","יצירת הזמנות ועריכתן":"إنشاء الطلبيات وتعديلها","שליחת הזמנות":"إرسال الطلبيات","צפייה בארכיון":"عرض الأرشيف","עריכת הזמנה שנשלחה (סניף חברה)":"تعديل طلبية مُرسلة (فرع الشركة)","ביטול הזמנה שנשלחה (סניף חברה)":"إلغاء طلبية مُرسلة (فرع الشركة)","סיסמה זמנית. היא מוצגת פעם אחת בלבד, ובכניסה הראשונה המשתמש יידרש לבחור סיסמה אישית.":"كلمة مرور مؤقتة. تُعرض مرة واحدة فقط، وعند أول دخول سيُطلب من المستخدم اختيار كلمة مرور شخصية.","סיסמה זמנית":"كلمة مرور مؤقتة","העתקה":"نسخ","שם משתמש:":"اسم المستخدم:","סיסמה זמנית:":"كلمة المرور المؤقتة:","הועתק":"تم النسخ","סמנו והעתיקו ידנית":"حدّد النص وانسخه يدوياً","סיום":"تم","שם משתמש (אנגלית)":"اسم المستخدم (بالإنجليزية)","שם מלא":"الاسم الكامل","תפקיד":"الدور","לזכיין אפשר לשייך כמה סניפים":"يمكن ربط عدة فروع بصاحب امتياز واحد","הרשאות העובד":"صلاحيات الموظف","מחירי הסיטונאות אינם זמינים לעובדים בשום מצב":"أسعار الجملة غير متاحة للموظفين في أي حال","סיסמה זמנית תיווצר אוטומטית ותוצג לך פעם אחת.":"ستُنشأ كلمة مرور مؤقتة تلقائياً وتُعرض لك مرة واحدة.","חשבון חדש":"حساب جديد","יצירת חשבון":"إنشاء الحساب","החשבון נוצר":"تم إنشاء الحساب","כניסה אחרונה:":"آخر دخول:","טרם התחבר":"لم يسجّل الدخول بعد","נעול זמנית":"مقفل مؤقتاً","פעיל":"فعّال","מושבת":"معطّل","ניהול":"إدارة","אבטחה":"الأمان","איפוס סיסמה":"إعادة تعيين كلمة المرور","ניתוק מכל המכשירים":"تسجيل الخروج من جميع الأجهزة","השבתת החשבון":"تعطيل الحساب","הפעלת החשבון":"تفعيل الحساب","מכשירים מחוברים":"الأجهزة المتصلة","טוען…":"جارٍ التحميل…","נשמר":"تم الحفظ","המכשיר הזה":"هذا الجهاز","מחובר מאז":"متصل منذ","פעילות אחרונה":"آخر نشاط","אין מכשירים מחוברים":"لا توجد أجهزة متصلة","לאפס את הסיסמה של":"إعادة تعيين كلمة مرور","המשתמש ינותק מכל המכשירים.":"سيُسجَّل خروج المستخدم من جميع الأجهزة.","הסיסמה אופסה":"تمت إعادة تعيين كلمة المرور","נותקו":"تم فصل","מכשירים":"أجهزة","מכשיר":"جهاز","להשבית את":"تعطيل حساب","החשבון ינותק מיד מכל המכשירים.":"سيُسجَّل خروج الحساب فوراً من جميع الأجهزة.","החשבון הושבת":"تم تعطيل الحساب","החשבון הופעל":"تم تفعيل الحساب","עובדי הסניפים שלי":"موظفو فروعي","עובד חדש":"موظف جديد","אין חשבונות עובדים":"لا توجد حسابات موظفين","אין הרשאה":"لا توجد صلاحية","מוכנות":"جاهزة","בוטלו":"ملغاة","זמן הכנה ממוצע":"متوسط مدة التحضير","באיחור (מעל":"متأخرة (أكثر من","הזמנות באיחור":"طلبيات متأخرة","סניף":"الفرع","חדשות":"جديدة","ממתינות":"بالانتظار","עודכנו":"عُدّلت","באיחור":"متأخرة","לא פעיל":"غير فعّال","סניף חדש":"فرع جديد","סניפים פעילים":"فروع فعّالة","חשבונות פעילים":"حسابات فعّالة","עם סיסמה זמנית":"بكلمة مرور مؤقتة","סניפים ללא חשבון זכיין":"فروع بلا حساب صاحب امتياز","חיפוש סניף, שם או שם משתמש":"بحث عن فرع، اسم أو اسم مستخدم","הנהלה מחסן":"الإدارة المخزن","הנהלה ומחסן":"الإدارة والمخزن","סניף לא פעיל":"فرع غير فعّال","חשבון לסניף":"حساب للفرع","עריכת סניף":"تعديل الفرع","אין חשבונות לסניף זה":"لا توجد حسابات لهذا الفرع","שם הסניף":"اسم الفرع","סניף פעיל":"فرع فعّال","מזהה הסניף":"معرّف الفرع","קבוע ואינו משתנה.":"ثابت ولا يتغيّر.","אחרי יצירת הסניף ייפתח טופס ליצירת חשבון הזכיין שלו.":"بعد إنشاء الفرع سيُفتح نموذج لإنشاء حساب صاحب الامتياز الخاص به.","הגדרות מערכת":"إعدادات النظام","נעילת מחירים אוטומטית (דקות ללא שימוש)":"قفل الأسعار تلقائياً (دقائق من عدم الاستخدام)","התראת איחור בהכנה (שעות)":"تنبيه التأخر في التحضير (بالساعات)","העברה לארכיון לאחר (ימים)":"النقل إلى الأرشيف بعد (أيام)","ההגדרות נשמרו":"تم حفظ الإعدادات","ניסיון כניסה שגוי":"محاولة دخول خاطئة","טיוטה נוצרה":"أُنشئت مسودة","נשלחה לאישור":"أُرسلت للاعتماد","אושרה ונשלחה":"اعتُمدت وأُرسلت","נערכה לפני אישור":"عُدّلت قبل الاعتماد","הוחזרה לעריכה":"أُعيدت للتعديل","בוטלה":"أُلغيت","שינויים אושרו":"تم تأكيد التغييرات","ביטול אושר במחסן":"تأكّد الإلغاء في المخزن","חשבון נוצר":"أُنشئ حساب","חשבון עודכן":"عُدّل حساب","סיסמה שונתה":"غُيّرت كلمة المرور","מחירים נפתחו":"فُتحت الأسعار","סניף נשמר":"حُفظ فرع","הגדרות שונו":"غُيّرت الإعدادات","התקבלה מהאפליקציה הישנה":"وردت من التطبيق القديم","זמן":"الوقت","משתמש":"المستخدم","פעולה":"العملية","סטטוס":"الحالة","שימו לב: לסניף זה כבר יש הזמנה פעילה":"تنبيه: يوجد لهذا الفرع طلبية نشطة","צפייה בהזמנה":"عرض الطلبية","צפייה בהזמנות":"عرض الطلبيات","המשך להזמנה חדשה":"متابعة بطلبية جديدة","הזמנות פעילות בסניף":"طلبيات الفرع النشطة","מוכנות לאחרונה":"جاهزة مؤخراً","טיוטה של":"مسودة","סניף חברה":"فرع الشركة","סניף זכיין":"فرع امتياز","סוג הסניף":"نوع الفرع","בסניף חברה העובדים שולחים הזמנות ישירות למחסן, ללא אישור זכיין. בסניף זכיין ההזמנה עוברת קודם לאישור הזכיין.":"في فرع الشركة يرسل الموظفون الطلبيات مباشرة إلى المخزن دون اعتماد صاحب امتياز. في فرع الامتياز تمرّ الطلبية أولاً باعتماد صاحب الامتياز.","אין הרשאה להזמנה זו":"لا توجد صلاحية لهذه الطلبية","אין הרשאה לחשבון זה":"لا توجد صلاحية لهذا الحساب","אין הרשאה לסניף זה":"لا توجد صلاحية لهذا الفرع","אין לך הרשאה לפעולה זו":"ليست لديك صلاحية لهذه العملية","אין הרשאה לפעולה זו":"لا توجد صلاحية لهذه العملية","המחירים נעולים. יש לפתוח מצב זכיין":"الأسعار مقفلة. يجب فتح وضع صاحب الامتياز","אין שינוי שממתין לאישור":"لا يوجد تغيير بانتظار التأكيد","ההזמנה אינה מבוטלת":"الطلبية ليست ملغاة","ההזמנה אינה ממתינה לאישור":"الطلبية ليست بانتظار الاعتماد","ההזמנה אינה פעילה במחסן":"الطلبية ليست نشطة في المخزن","ההזמנה בוטלה על ידי הסניף. יש להפסיק את ההכנה":"ألغى الفرع الطلبية. يجب إيقاف التحضير","ההזמנה כבר נשלחה למחסן":"سبق إرسال الطلبية إلى المخزن","ההזמנה כבר נשלחה":"سبق إرسال الطلبية","ההזמנה לא נמצאה":"لم يُعثر على الطلبية","ההזמנה עודכנה בינתיים על ידי {x}. הנתונים רועננו":"عُدّلت الطلبية في هذه الأثناء من قِبل {x}. تم تحديث البيانات","משתמש אחר":"مستخدم آخر","ההזמנה עודכנה לאחר ההדפסה. יש לאשר את קבלת השינויים לפני סיום ההכנה":"عُدّلت الطلبية بعد الطباعة. يجب تأكيد استلام التغييرات قبل إنهاء التحضير","ההזמנה עודכנה שוב. יש לעיין בגרסה האחרונה":"عُدّلت الطلبية مجدداً. يرجى مراجعة الإصدار الأخير","ההזמנה ריקה":"الطلبية فارغة","ההתחברות פגה, יש להתחבר מחדש":"انتهت الجلسة، يرجى تسجيل الدخول من جديد","הזכיין אינו משויך לסניף זה":"صاحب الامتياز غير مرتبط بهذا الفرع","החשבון אינו פעיל":"الحساب غير فعّال","החשבון ננעל זמנית עקב ניסיונות שגויים. נסו שוב מאוחר יותר":"قُفل الحساب مؤقتاً بسبب محاولات خاطئة. حاول مجدداً لاحقاً","המחסן מאשר כעת את סיום ההכנה של הזמנה זו. נסו שוב בעוד רגע":"المخزن يؤكد الآن انتهاء تحضير هذه الطلبية. حاول مجدداً بعد لحظة","המערכת עמוסה כרגע. נסו שוב בעוד רגע":"النظام مشغول حالياً. حاول مجدداً بعد لحظة","הסיסמה החדשה חייבת להיות שונה מהנוכחית":"يجب أن تختلف كلمة المرور الجديدة عن الحالية","הסיסמה חייבת להכיל לפחות {n} תווים":"يجب أن تتكوّن كلمة المرور من {n} أحرف على الأقل","הסיסמה שונתה, יש להתחבר מחדש":"تغيّرت كلمة المرور، يرجى تسجيل الدخول من جديد","הסניף אינו פעיל":"الفرع غير فعّال","הסניף לא נמצא":"لم يُعثر على الفرع","הרשאה לא קיימת: {x}":"صلاحية غير موجودة: {x}","הרשאות מוגדרות לעובדי סניף בלבד":"الصلاحيات تُحدَّد لموظفي الفروع فقط","יותר מדי ניסיונות. נסו שוב בעוד דקה":"محاولات كثيرة. حاول مجدداً بعد دقيقة","יותר מדי שורות בהזמנה":"عدد البنود في الطلبية كبير جداً","יש לבחור סיסמה חדשה לפני המשך העבודה":"يجب اختيار كلمة مرور جديدة قبل متابعة العمل","יש לבחור סניף":"يجب اختيار فرع","יש להדפיס את ההזמנה לפני אישור סיום ההכנה":"يجب طباعة الطلبية قبل تأكيد انتهاء التحضير","כמות לא תקינה למוצר {x}":"كمية غير صالحة للمنتج {x}","לא ניתן להשאיר הזמנה ריקה. ניתן לבטל את ההזמנה":"لا يمكن ترك الطلبية فارغة. يمكنك إلغاء الطلبية","לא ניתן להשבית את החשבון שלך":"لا يمكنك تعطيل حسابك","לא ניתן לערוך הזמנה במצב זה":"لا يمكن تعديل الطلبية في هذه الحالة","נדרשת התחברות":"يلزم تسجيل الدخول","ניתן ליצור חשבונות עובדים בלבד":"يمكن إنشاء حسابات موظفين فقط","ערך לא תקין: {x}":"قيمة غير صالحة: {x}","פעולה לא מוכרת":"عملية غير معروفة","קיים סניף בשם זה":"يوجد فرع بهذا الاسم","קיימת גרסה חדשה יותר של ההזמנה (V{n}). יש לעיין בה לפני האישור":"يوجد إصدار أحدث للطلبية (V{n}). يرجى مراجعته قبل التأكيد","רק הזכיין יכול לבטל הזמנה זו":"صاحب الامتياز وحده يستطيع إلغاء هذه الطلبية","רק זכיין יכול לפתוח מחירים":"صاحب الامتياز وحده يستطيع فتح الأسعار","רק מנהל ראשי יכול לשנות שם משתמש":"المدير العام وحده يستطيع تغيير اسم المستخدم","רק מנהל ראשי יכול לשנות תפקיד":"المدير العام وحده يستطيع تغيير الدور","רשימת המוצרים אינה תקינה":"قائمة المنتجات غير صالحة","שם המשתמש כבר קיים":"اسم المستخدم موجود مسبقاً","שם הסניף חסר":"اسم الفرع ناقص","שם משתמש או סיסמה שגויים":"اسم المستخدم أو كلمة المرور غير صحيحة","שם משתמש: 3-32 תווים באנגלית, ספרות, נקודה או מקף":"اسم المستخدم: 3–32 حرفاً بالإنجليزية، أرقام، نقطة أو شرطة","תפקיד לא תקין":"دور غير صالح","ההזמנה כבר מוכנה ולא ניתן לבטל אותה":"الطلبية جاهزة ولا يمكن إلغاؤها","ההזמנה כבר סגורה":"الطلبية مغلقة","ההזמנה כבר מוכנה ולא ניתן לשנות אותה":"الطلبية جاهزة ولا يمكن تعديلها","כל הסניפים":"كل الفروع","המערכת החדשה":"النظام الجديد","ארכיון ישן":"الأرشيف القديم","שפת הדפסה":"لغة الطباعة","ההתראות חסומות בדפדפן. יש לאפשר אותן בהגדרות האתר":"الإشعارات محظورة في المتصفح. يجب السماح بها من إعدادات الموقع","התראות לטלפון":"إشعارات الهاتف","באייפון: יש להוסיף את העמוד למסך הבית (שיתוף ← הוספה למסך הבית), לפתוח אותו משם ואז להפעיל התראות":"على الآيفون: أضف الصفحة إلى الشاشة الرئيسية (مشاركة ← إضافة إلى الشاشة الرئيسية)، افتحها من هناك ثم فعّل الإشعارات","הדפדפן הזה אינו תומך בהתראות":"هذا المتصفح لا يدعم الإشعارات","שליחת התראת בדיקה":"إرسال إشعار تجريبي","כיבוי":"إيقاف","הפעלת התראות":"تفعيل الإشعارات","ההתראות פעילות במכשיר הזה":"الإشعارات مفعّلة على هذا الجهاز","קבלו התראה מיידית גם כשהעמוד סגור":"استلم إشعاراً فورياً حتى والصفحة مغلقة","ההתראות הופעלו":"تم تفعيل الإشعارات","ההתראות כובו":"تم إيقاف الإشعارات","התראת בדיקה נשלחה":"تم إرسال إشعار تجريبي","השליחה נכשלה":"فشل الإرسال"}/*AR-END*/, PAT = null;
+// Central translation: the Hebrew text is the key. Product names, codes, branch and people names are never passed through it.
+function t(s){
+  if(LANG!=='ar'||s==null)return s; var v=AR[s]; if(v!=null)return v;
+  if(!PAT)PAT=Object.keys(AR).filter(function(k){return k.indexOf('{')>=0;}).map(function(k){var n=[];return [new RegExp('^'+k.replace(/[.*+?^$()|[\]\\]/g,'\\$&').replace(/\{(\w+)\}/g,function(_,x){n.push(x);return '(.+?)';})+'$'),AR[k],n];});
+  for(var i=0;i<PAT.length;i++){var m=String(s).match(PAT[i][0]);if(m)return PAT[i][1].replace(/\{(\w+)\}/g,function(_,x){return t(m[PAT[i][2].indexOf(x)+1]);});}
+  return s;
+}
+// Category labels as typed in the stock sheet -> [Hebrew, Arabic] for display only (the stored value is never changed).
+var CAT={'رجالي':['גברים','رجالي'],'بدون تصنيف':['ללא קטגוריה','بدون تصنيف'],'اكياس':['שקיות','أكياس'],'מפיץ ריח מקלות':['מפיץ ריח מקלות','فوّاحة أعواد'],'נירות':['נרות','شموع'],'רכב':['רכב','معطّر سيارة'],'בושם לשיער':['בושם לשיער','عطر للشعر'],'קולוניה':['קולוניה','كولونيا'],'בושם גוף':['בושם גוף','عطر للجسم'],'סבון':['סבון','صابون'],'מטהר אוויר':['מטהר אוויר','معطّر جو'],'ניר טסט':['נייר טסט','ورق اختبار'],'טסטיר':['טסטר','تستر'],'שקיות':['שקיות','أكياس'],'בושם קטן':['בושם קטן','عطر صغير'],'מיכל מילוי בושם':['מיכל מילוי בושם','عبوة تعبئة عطر'],'דאודורנט':['דאודורנט','مزيل عرق']};
+function tc(c){var x=CAT[c];return x?x[LANG==='ar'?1:0]:c;}
+function L(map){return new Proxy(map,{get:function(o,k){var v=o[k];return typeof v==='string'?t(v):v;}});}
+function langSwitch(){return '<div class="lang" role="group" aria-label="Language"><button type="button" data-l="he"'+(LANG==='he'?' class="on"':'')+'>עברית</button><button type="button" data-l="ar"'+(LANG==='ar'?' class="on"':'')+'>العربية</button></div>';}
+function applyLang(l){LANG=l==='ar'?'ar':'he';document.documentElement.lang=LANG;document.body.classList.toggle('ar',LANG==='ar');document.title='MAD '+t('זכיינים');}
+/** Instant switch: same session, same cart and draft, nothing fetched again for the working screens. */
+function setLang(l){
+  if(l===LANG)return; applyLang(l); store('madLang',LANG); S.langPicked=true; try{if(NET.n){NET.msg='';NET.warn=false;netDraw();var ne=$('net');if(ne)ne.innerHTML='<i></i><span>'+esc(t('מסנכרן עם השרת…'))+'</span>';}}catch(e){}
+  if(S.token&&S.me){S.me.lang=LANG;send({action:'setLang',token:S.token,lang:LANG}).catch(function(){});closeSheet();shell();}
+  else if(S.screen)S.screen();
+}
+document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('[data-l]');if(b){ev.preventDefault();setLang(b.dataset.l);}});
+var API = window.MAD_API_URL || '';                       // set when the page is hosted outside Apps Script (site / app)
+var ST = L({DRAFT:'טיוטה',PENDING_OWNER:'ממתינה לאישור זכיין',NEEDS_EDIT:'נדרשת עריכה',AT_WAREHOUSE:'התקבלה במחסן',PREPARING:'בהכנה',UPDATED_AFTER_PRINT:'עודכנה לאחר הדפסה',READY:'ההזמנה מוכנה',CANCELLED:'הזמנה בוטלה',REJECTED:'נדחתה'});
+var ROLE = L({admin:'מנהל ראשי',franchisee:'זכיין',employee:'עובד סניף',warehouse:'מחסן'});
+var NT = L({PENDING_APPROVAL:'הזמנה חדשה ממתינה לאישורך',APPROVED:'הזכיין אישר את ההזמנה',REJECTED:'הזכיין דחה את ההזמנה',NEEDS_EDIT:'ההזמנה הוחזרה לעריכה',NEW_ORDER:'הזמנה חדשה התקבלה במחסן',PREPARING:'המחסן התחיל בהכנה',EDITED:'הסניף עדכן הזמנה',EDITED_AFTER_PRINT:'הסניף עדכן הזמנה שכבר הודפסה',CANCELLED:'הסניף ביטל הזמנה',CANCELLED_AFTER_PRINT:'הזמנה מודפסת בוטלה, יש להפסיק הכנה',READY:'ההזמנה מוכנה'});
+var IN_WH = ['AT_WAREHOUSE','PREPARING','UPDATED_AFTER_PRINT'], CLOSED = ['READY','CANCELLED','REJECTED'];
+var S = {token:null, elev:null, me:null, branchId:null, view:'', catalog:null, catBranch:null, orders:[], notifs:[], cart:{}, edit:null, save:'ok', q:'', cat:'', stamps:{}, lastAct:Date.now(), seenNew:{}, warnOff:{}, closing:{}};
+var $ = function(id){return document.getElementById(id);};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function money(n){return '₪'+Number(n||0).toLocaleString('he-IL',{minimumFractionDigits:0,maximumFractionDigits:2});}
+function when(t){return t?new Intl.DateTimeFormat('he-IL',{timeZone:'Asia/Jerusalem',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(t)):'';}
+function dur(ms){var m=Math.round(ms/60000);return m<60?m+(' '+t('דק׳')):(Math.floor(m/60)+':'+('0'+m%60).slice(-2)+(' '+t('שע׳')));}
+function toast(msg,bad){var el=$('toast');el.textContent=msg;el.className='toast on'+(bad?' bad':'');clearTimeout(toast.t);toast.t=setTimeout(function(){el.className='toast';},3200);}
+function rid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10);}
+function store(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);}catch(e){}}
+function load(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function brType(id){var b=(S.me.branches||[]).filter(function(x){return x.branchId===id;})[0];return b&&b.type==='company'?'company':'franchise';}
+/** Who may send to the warehouse: franchisee/admin always; branch staff only in a company branch (and with the send permission). */
+function canSend(id){var r=S.me.role;return r==='franchisee'||r==='admin'||(r==='employee'&&brType(id||S.branchId)==='company'&&(S.me.perms||[]).indexOf('submit')>=0);}
+function canDo(id,perm){var r=S.me.role;return r==='franchisee'||r==='admin'||(r==='employee'&&brType(id)==='company'&&(S.me.perms||[]).indexOf(perm)>=0);}
+function activeOf(id){return S.orders.filter(function(o){return o.branchId===id&&CLOSED.indexOf(o.status)<0;});}
+function money_ok(){return S.me&&(S.me.role==='admin'||S.me.role==='warehouse'||S.me.role==='franchisee');}
+
+// ---------------------------------------------------------------- transport
+function loc(r){if(r&&r.error)r.error=t(r.error);return r;}
+function send(req){
+  return new Promise(function(res,rej){
+    if(!API&&window.google&&google.script&&google.script.run){
+      google.script.run.withSuccessHandler(function(r){res(loc(r));}).withFailureHandler(function(e){rej(new Error('NET'));}).frCall(req);
+    }else{
+      req.__fr=1;
+      fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(req)}).then(function(r){return r.json();}).then(function(r){res(loc(r));},function(){rej(new Error('NET'));});
+    }
+  });
+}
+// Standalone mode: after a change the server is asked, in the background, to hand the order over to the warehouse sheet.
+var WR={sendToWarehouse:1,submitForApproval:1,editSent:1,cancel:1,whPrint:1,whAck:1,whAckCancel:1,whReady:1};
+function flush(){if(!S.me||!S.me.link||!S.token||flush.busy)return;flush.busy=1;flush.at=Date.now();send({action:'flush',token:S.token}).then(function(r){flush.busy=0;if(r&&r.ok&&r.data&&r.data.imported)refresh();},function(){flush.busy=0;});}
+// What the user sees while a request is on its way. Nothing is ever shown as done before the server said so.
+var NET={n:0,msg:'',warn:false,t:0};
+function netDraw(){var el=$('net');if(!el)return;clearTimeout(NET.t);
+  if(!NET.n){el.className='';return;}
+  NET.t=setTimeout(function(){el.innerHTML='<i></i><span>'+esc(NET.msg||t('מסנכרן עם השרת…'))+'</span>';el.className='on'+(NET.warn?' warn':'');},NET.warn?0:350);}
+function netBegin(){NET.n++;netDraw();}
+function netEnd(){NET.n=Math.max(0,NET.n-1);if(!NET.n){NET.msg='';NET.warn=false;}netDraw();}
+function netSay(msg,warn){NET.msg=msg;NET.warn=!!warn;var el=$('net');if(el&&NET.n){el.innerHTML='<i></i><span>'+esc(msg)+'</span>';el.className='on'+(warn?' warn':'');}}
+/** The warehouse has less than requested: the sender decides — fix the order or send it as it is. Nothing is sent meanwhile. */
+function shortDialog(list){return new Promise(function(yes,no){var done=false;
+  sheet(t('מלאי חסר במחסן'),'<div class="banner w"><div>'+t('המחסן מחזיק כרגע פחות מהכמות שהוזמנה במוצרים הבאים. ההזמנה עדיין לא נשלחה.')+'</div></div><table><tr><th>'+t('קוד')+'</th><th>'+t('מוצר')+'</th><th>'+t('הוזמן')+'</th><th>'+t('במלאי')+'</th></tr>'+list.map(function(i){return '<tr><td class="num">'+esc(i.code)+'</td><td>'+esc(i.name)+'</td><td class="num">'+i.qty+'</td><td class="num" style="color:var(--bad);font-weight:700">'+i.stock+'</td></tr>';}).join('')+'</table>',
+   [[t('חזרה לעריכה'),'ghost',function(){done=true;closeSheet();no();}],[t('שליחה בכל זאת'),'',function(){done=true;closeSheet();yes();}]]);
+  var x=$('shx'),v=$('veil'),back=function(){if(!done){done=true;closeSheet();no();}};x.onclick=back;v.onclick=back;});}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}
+/**
+ * Every change carries one request id that is repeated on each retry: the server answers a repeated id with the first
+ * result, so "busy" or a lost connection can be retried without ever creating a second order.
+ */
+function api(action,body,quiet){
+  var req=Object.assign({action:action,token:S.elev||S.token},body||{}), tries=0, shown=!quiet;
+  if(WR[action]||action==='saveDraft'||action==='editPending'||action==='returnToEmployee'||action==='reject')req.requestId=req.requestId||rid();
+  if(action!=='sync')S.lastAct=Date.now();
+  if(shown)netBegin();
+  function attempt(){
+    return send(req).then(function(r){
+      if(r&&r.ok){if(WR[action])flush();return r.data;}
+      var e=new Error((r&&r.error)||t('שגיאה'));e.code=r&&r.code;e.orderId=r&&r.orderId;
+      if(e.code==='STOCK_SHORT'&&r.short)return shortDialog(r.short).then(function(){req.confirmShort=true;req.requestId=rid();return attempt();},function(){e.code='BACK';e.message=t('ההזמנה לא נשלחה');throw e;});
+      if(e.code==='BUSY'&&tries<5){tries++;if(shown)netSay(t('המערכת עמוסה כרגע, מנסה שוב…')+' ('+tries+')',true);return wait(900*tries+Math.random()*600).then(attempt);}
+      if(e.code==='AUTH'){if(S.elev){S.elev=null;return boot();}logout(true);}
+      if(e.code==='LOCKED'){S.elev=null;S.catalog=null;boot();}
+      throw e;
+    },function(e){
+      if(req.requestId&&tries<4&&shown){tries++;netSay(t('אין חיבור, מנסה שוב…')+' ('+tries+')',true);return wait(1500*tries).then(attempt);}
+      e.code='NET';e.message=t('אין חיבור לאינטרנט');throw e;});
+  }
+  return attempt().then(function(d){if(shown)netEnd();return d;},function(e){if(shown)netEnd();if(!quiet)toast(e.message,true);throw e;});
+}
+
+// ---------------------------------------------------------------- session
+function logout(silent){if(!silent&&S.token&&load('madPushSub')){var tk=S.token;pushOff().then(function(){send({action:'logout',token:tk});});}else if(!silent&&S.token)send({action:'logout',token:S.token});store('madTok',null);S.token=S.elev=S.me=null;S.catalog=null;S.cart={};S.orders=[];clearInterval(poll.t);renderLogin();}
+function renderLogin(msg){
+  $('sheet').className='sheet';$('veil').className='veil';S.screen=function(){var u=$('lf')&&$('lf').u.value,p=$('lf')&&$('lf').p.value;renderLogin();$('lf').u.value=u||'';$('lf').p.value=p||'';};
+  $('app').innerHTML=('<div class="login"><form id="lf">'+langSwitch()+'<div class="brand">MAD<small>PARFUMEUR · '+t('זכיינים')+'</small></div>')+
+   ('<input class="in" name="u" placeholder="'+t('שם משתמש')+'" autocomplete="username" autocapitalize="none" required>')+
+   ('<input class="in" name="p" type="password" placeholder="'+t('סיסמה')+'" autocomplete="current-password" required>')+
+   ('<button class="btn">'+t('כניסה')+'</button><div class="err" id="le">')+esc(msg||'')+'</div></form></div>';
+  $('lf').onsubmit=function(ev){ev.preventDefault();var f=ev.target,b=f.querySelector('button.btn');b.disabled=true;$('le').textContent='';
+    var pw=f.p.value;send({action:'login',username:f.u.value.trim(),password:pw,device:deviceLabel()}).then(function(r){
+      if(!r.ok){$('le').textContent=r.error;b.disabled=false;return;}
+      S.token=r.data.token;store('madTok',S.token);if(r.data.me.mustChangePassword)return renderMustChange(r.data.me,pw);start(r.data.me);
+    },function(){$('le').textContent=t('אין חיבור לאינטרנט');b.disabled=false;});};
+}
+function deviceLabel(){var u=navigator.userAgent||'',os=/iPhone|iPad/.test(u)?'iPhone':/Android/.test(u)?'Android':/Mac OS/.test(u)?'Mac':/Windows/.test(u)?'Windows':'Device',br=/Edg\//.test(u)?'Edge':/CriOS|Chrome\//.test(u)?'Chrome':/Firefox|FxiOS/.test(u)?'Firefox':/Safari/.test(u)?'Safari':'Browser';return os+' · '+br+(window.matchMedia&&matchMedia('(display-mode: standalone)').matches?' · App':'');}
+function renderMustChange(me,cur){
+  $('sheet').className='sheet';$('veil').className='veil';clearInterval(poll.t);S.screen=function(){renderMustChange(me,cur);};
+  $('app').innerHTML=('<div class="login"><form id="mc">'+langSwitch()+'<div class="brand">MAD<small>'+t('בחירת סיסמה אישית')+'</small></div><p class="mut" style="text-align:center;margin:0 0 6px">'+t('שלום')+' ')+esc(me.displayName)+('. '+t('הסיסמה שקיבלת זמנית. יש לבחור סיסמה אישית כדי להמשיך.')+'</p>')+
+   (cur?'':('<input class="in" name="c" type="password" placeholder="'+t('הסיסמה הזמנית')+'" autocomplete="current-password" required>'))+
+   ('<input class="in" name="n" type="password" placeholder="'+t('סיסמה חדשה (8 תווים לפחות)')+'" autocomplete="new-password" required><input class="in" name="n2" type="password" placeholder="'+t('אימות סיסמה חדשה')+'" autocomplete="new-password" required>')+
+   ('<button class="btn">'+t('שמירה וכניסה')+'</button><button type="button" class="btn ghost" id="mcx">'+t('התנתקות')+'</button><div class="err" id="me2"></div></form></div>');
+  $('mcx').onclick=function(){logout();};
+  $('mc').onsubmit=function(ev){ev.preventDefault();var f=ev.target,b=f.querySelector('button.btn');if(f.n.value!==f.n2.value){$('me2').textContent=t('הסיסמאות אינן תואמות');return;}b.disabled=true;$('me2').textContent='';
+    send({action:'changeMyPassword',token:S.token,current:cur||f.c.value,password:f.n.value}).then(function(r){if(!r.ok){$('me2').textContent=r.error;b.disabled=false;return;}toast(t('הסיסמה נשמרה'));boot();},function(){$('me2').textContent=t('אין חיבור לאינטרנט');b.disabled=false;});};
+}
+function boot(){return api('me',null,true).then(function(me){if(me.mustChangePassword)return renderMustChange(me,null);start(me);},function(e){if(e.code!=='AUTH')renderLogin(e.message);});}
+function start(me){
+  S.me=me;S.screen=null;
+  if(S.langPicked||!me.lang){if(me.lang!==LANG&&(S.langPicked||load('madLang')))send({action:'setLang',token:S.token,lang:LANG}).catch(function(){});}else if(me.lang!==LANG){applyLang(me.lang);store('madLang',LANG);}
+  var keep=load('madBranch');S.branchId=(me.branches.filter(function(b){return b.branchId===keep;})[0]||me.branches[0]||{}).branchId||null;
+  if(!S.view||views().indexOf(S.view)<0)S.view=views()[0];
+  S.catLoading=null;S.ready=refresh(true);shell();poll();
+}
+function views(){var r=S.me.role;
+  if(r==='warehouse')return ['board','archive','notifs'];
+  if(r==='admin')return ['dash','manage','board','new','orders','archive','notifs','settings','audit'];
+  return r==='franchisee'?['new','orders','archive','notifs','team']:['new','orders','archive','notifs'];}
+var VN = L({new:'הזמנה חדשה',orders:'הזמנות פעילות',archive:'ארכיון',notifs:'התראות',team:'ניהול עובדים',manage:'ניהול סניפים ומשתמשים',board:'לוח מחסן',dash:'לוח בקרה',branches:'סניפים',settings:'הגדרות',audit:'יומן פעולות'});
+var IC={bell:'<svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',lock:'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',open:'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>',out:'<svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg>'};
+
+function shell(){
+  var me=S.me, br=me.branches, un=S.notifs.filter(function(n){return n.unread;}).length;
+  var canLock=me.realRole==='franchisee'||S.elev, locked=me.pricesLocked||(me.realRole==='employee'&&!S.elev);
+  var h=('<div class="top"><div class="brand">MAD<small>'+t('זכיינים')+'</small></div>');
+  if(br.length>1&&me.role!=='warehouse')h+='<select class="branch" id="brSel">'+br.map(function(b){return '<option value="'+esc(b.branchId)+'"'+(b.branchId===S.branchId?' selected':'')+'>'+esc(b.name)+'</option>';}).join('')+'</select>';
+  h+='<div class="sp"></div>'+((me.role==='warehouse'||me.role==='admin')?('<select class="branch" id="plSel" title="'+t('שפת הדפסה')+'" style="max-width:120px"><option value="he">🖨 עברית</option><option value="ar"'+((load('madPrintLang')||LANG)==='ar'?' selected':'')+'>🖨 العربية</option></select>'):'')+langSwitch()+'<div class="who"><b>'+esc(me.displayName)+'</b><span>'+esc(S.elev?t('מצב זכיין'):(me.pricesLocked?t('מצב עובד'):ROLE[me.role]))+(br.length===1?' · '+esc(br[0].name):'')+'</span></div>';
+  if(me.realRole!=='warehouse'&&me.realRole!=='admin')h+='<button class="icon" id="lockBtn" title="'+(locked?t('פתיחת מחירים'):t('נעילת מחירים'))+'">'+(locked?IC.lock:IC.open)+'</button>';
+  h+='<button class="icon" id="bellBtn">'+IC.bell+(un?'<span class="dot">'+un+'</span>':'')+('</button><button class="icon" id="outBtn" title="'+t('החשבון שלי')+'">')+IC.out+'</button></div>';
+  var cnt=counts();
+  h+='<div class="tabs">'+views().map(function(v){var c=v==='orders'?cnt.active:v==='board'?cnt.board:v==='notifs'?un:0;return '<button class="tab'+(v===S.view?' on':'')+'" data-v="'+v+'">'+VN[v]+(c?'<i>'+c+'</i>':'')+'</button>';}).join('')+'</div><main id="main"></main><div class="bar" id="bar"></div>';
+  $('app').innerHTML=h;
+  $('outBtn').onclick=function(){sheet(t('החשבון שלי'),'<div class="grid"><div><b>'+esc(S.me.displayName)+'</b><div class="mut num">'+esc(S.me.username)+' · '+esc(ROLE[S.me.realRole])+('</div></div><div class="sec">'+t('החלפת סיסמה')+'</div><input class="in" id="pc" type="password" placeholder="'+t('סיסמה נוכחית')+'" autocomplete="current-password"><input class="in" id="pn" type="password" placeholder="'+t('סיסמה חדשה')+'" autocomplete="new-password"><input class="in" id="pn2" type="password" placeholder="'+t('אימות סיסמה חדשה')+'" autocomplete="new-password"></div>'),
+    [[t('שמירת סיסמה'),'',function(){if($('pn').value!==$('pn2').value)return toast(t('הסיסמאות אינן תואמות'),true);return send({action:'changeMyPassword',token:S.token,current:$('pc').value,password:$('pn').value}).then(function(r){if(!r.ok)return toast(r.error,true);toast(t('הסיסמה הוחלפה'));closeSheet();},function(){toast(t('אין חיבור לאינטרנט'),true);});}],[t('התנתקות'),'ghost',function(){closeSheet();logout();}]]);};
+  $('bellBtn').onclick=function(){go('notifs');};
+  if($('plSel'))$('plSel').onchange=function(){store('madPrintLang',this.value);};
+  if($('brSel'))$('brSel').onchange=function(){S.branchId=this.value;store('madBranch',S.branchId);S.catalog=null;S.cart={};S.edit=null;render();};
+  if($('lockBtn'))$('lockBtn').onclick=function(){locked?unlockDialog():lockNow();};
+  Array.prototype.forEach.call(document.querySelectorAll('.tab'),function(t){t.onclick=function(){go(t.dataset.v);};});
+  render();
+}
+function go(v){S.view=v;shell();window.scrollTo(0,0);}
+function counts(){var o=mine();return {active:o.filter(function(x){return CLOSED.indexOf(x.status)<0;}).length,board:S.orders.filter(function(x){return IN_WH.indexOf(x.status)>=0||(x.status==='CANCELLED'&&x.wasPrinted&&!x.cancelAckAt);}).length};}
+function mine(){return S.orders.filter(function(o){return !S.branchId||S.me.role==='warehouse'||o.branchId===S.branchId;});}
+
+// ---------------------------------------------------------------- price lock
+function lockNow(){api('lock').then(function(){S.elev=null;S.catalog=null;toast(t('המחירים ננעלו'));boot();});}
+function unlockDialog(){
+  var own=S.me.realRole==='franchisee';
+  sheet(t('פתיחת מחירים'),'<p class="mut">'+(own?t('יש להזין את הסיסמה שלך כדי לחזור למצב זכיין.'):(t('הזכיין מזין את פרטיו כדי לפתוח מחירים במכשיר זה. המחירים יינעלו אוטומטית לאחר')+' ')+S.me.autoLockMinutes+(' '+t('דקות ללא שימוש.')))+'</p><div class="grid">'+
+    (own?'':('<input class="in" id="uu" placeholder="'+t('שם משתמש של הזכיין')+'" autocapitalize="none">'))+('<input class="in" id="up" type="password" placeholder="'+t('סיסמה')+'"></div>'),
+    [[t('פתיחה'),'',function(){var body={password:$('up').value};if(!own)body.username=$('uu').value.trim();
+      send(Object.assign({action:'unlock',token:S.token},body)).then(function(r){if(!r.ok)return toast(r.error,true);
+        if(r.data.ephemeral)S.elev=r.data.token;S.catalog=null;closeSheet();toast(t('מצב זכיין פעיל'));start(r.data.me);},function(){toast(t('אין חיבור לאינטרנט'),true);});}]]);
+}
+
+// ---------------------------------------------------------------- data + sync
+function refresh(first){
+  return api('orders',null,!first).then(function(d){
+    var fresh=d.orders.filter(function(o){return o.status==='AT_WAREHOUSE'&&!S.seenNew[o.orderId];});
+    if(!first&&S.me.role==='warehouse'&&fresh.length)toast(t('הזמנה חדשה התקבלה'));
+    S.orders=d.orders;S.notifs=d.notifications;shell();
+  },function(){});
+}
+function poll(){
+  clearInterval(poll.t);
+  poll.t=setInterval(function(){
+    if(document.hidden||!S.token)return;
+    var idle=Date.now()-S.lastAct>300000;if(idle&&(poll.n=(poll.n||0)+1)%3)return;       // slower when nobody touches the screen
+    var ids=S.me.branches.map(function(b){return b.branchId;}).slice(0,60);
+    send({action:'sync',token:S.elev||S.token,branchIds:ids,wh:S.me.role==='warehouse'||S.me.role==='admin'}).then(function(r){
+      if(!r.ok){if(r.code==='AUTH'&&S.elev){S.elev=null;S.catalog=null;toast(t('המחירים ננעלו'));boot();}return;}
+      var key=JSON.stringify([r.data.stamps,r.data.wh]);
+      if(S.stampKey&&key!==S.stampKey&&!document.querySelector('.sheet.on'))refresh();
+      S.stampKey=key;setSave(S.save==='off'?'dirty':S.save);
+      if(S.save==='dirty')autosave(true);
+      if((S.me.role==='warehouse'||S.me.role==='admin')&&Date.now()-(flush.at||0)>30000)flush();
+    },function(){setSave('off');});
+  },20000);
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.token)refresh();});
+window.addEventListener('online',function(){if(S.save==='off'||S.save==='dirty')autosave(true);});
+window.addEventListener('offline',function(){setSave('off');});
+
+// ---------------------------------------------------------------- views
+function render(){var m=$('main');if(!m)return;$('bar').className='bar';
+  ({new:vNew,orders:vOrders,archive:vArchive,notifs:vNotifs,team:vTeam,manage:vManage,board:vBoard,dash:vDash,settings:vSettings,audit:vAudit})[S.view](m);}
+function needBranch(m){if(S.branchId)return true;m.innerHTML=('<div class="empty">'+t('לא משויך סניף לחשבון זה')+'</div>');return false;}
+
+function vNew(m){
+  if(!needBranch(m))return;
+  if(!S.catalog||S.catBranch!==S.branchId){m.innerHTML='<div class="grid">'+'<div class="skel"></div>'.repeat(4)+'</div>';
+    if(S.catLoading===S.branchId)return;S.catLoading=S.branchId;var want=S.branchId;
+    return Promise.all([api('catalog',{branchId:want}),S.ready]).then(function(r){S.catLoading=null;if(want!==S.branchId)return render();S.catalog=r[0].products;S.catBranch=want;restoreDraft();render();},function(){S.catLoading=null;var x=$('main');if(x&&S.view==='new')x.innerHTML=('<div class="empty">'+t('לא ניתן לטעון את הקטלוג')+'</div>');});}
+  var cats=[];S.catalog.forEach(function(p){if(p.brand&&cats.indexOf(p.brand)<0)cats.push(p.brand);});
+  var e=S.edit, head='';
+  if(e&&e.mode==='sent')head=('<div class="banner k">'+t('עריכת הזמנה')+' <b class="num">')+esc(e.orderId)+('</b> '+t('שנמצאת במחסן')+'<span class="sp"></span><button class="btn sm ghost" style="color:#fff;border-color:#fff8" id="cancelEdit">'+t('ביטול עריכה')+'</button></div>');
+  else if(e&&e.mode==='pending')head=('<div class="banner k">'+t('עריכת הזמנה של')+' ')+esc(e.by||t('עובד'))+(' '+t('לפני אישור')+'<span class="sp"></span><button class="btn sm ghost" style="color:#fff;border-color:#fff8" id="cancelEdit">'+t('ביטול עריכה')+'</button></div>');
+  var act=(!e||e.mode==='draft')&&S.me.role!=='admin'?activeOf(S.branchId).filter(function(o){return !(e&&o.orderId===e.orderId);}):[];
+  if(act.length&&!S.warnOff[S.branchId])head+=('<div class="banner w" id="actWarn"><div><b>'+t('שימו לב: לסניף זה כבר יש הזמנה פעילה')+'</b> · <span class="num">'+act.length+'</span><br>')+act.slice(0,3).map(function(o){return '<span class="num">'+esc(o.orderId)+'</span> · '+ST[o.status]+' · '+esc(o.createdByName);}).join('<br>')+('</div><span class="sp"></span><button class="btn sm" id="actSee">'+(act.length===1?t('צפייה בהזמנה'):t('צפייה בהזמנות'))+'</button><button class="btn sm ghost" id="actGo">'+t('המשך להזמנה חדשה')+'</button></div>');
+  if(e&&e.mode==='draft'&&e.returnNote)head+=('<div class="banner w">'+t('הזכיין ביקש תיקון:')+' ')+esc(e.returnNote)+'</div>';
+  m.innerHTML=head+('<div class="tools"><input class="in" id="q" type="search" placeholder="'+t('חיפוש לפי שם או קוד')+'" value="')+esc(S.q)+'"></div>'+
+    '<div class="chips"><button class="chip'+(S.cat===''?' on':'')+('" data-c="">'+t('הכול')+'</button><button class="chip')+(S.cat==='__cart'?' on':'')+('" data-c="__cart">'+t('בסל')+'</button>')+cats.map(function(c){return '<button class="chip'+(S.cat===c?' on':'')+'" data-c="'+esc(c)+'">'+esc(tc(c))+'</button>';}).join('')+'</div><div class="prods" id="prods"></div>';
+  $('q').oninput=function(){S.q=this.value;drawProds();};
+  Array.prototype.forEach.call(m.querySelectorAll('.chip'),function(c){c.onclick=function(){S.cat=c.dataset.c;render();};});
+  if($('cancelEdit'))$('cancelEdit').onclick=function(){S.edit=null;S.cart={};render();};
+  if($('actSee'))$('actSee').onclick=function(){if(act.length===1)openOrder(act[0].orderId);else go('orders');};
+  if($('actGo'))$('actGo').onclick=function(){S.warnOff[S.branchId]=1;render();};
+  drawProds();drawBar();
+}
+function drawProds(){
+  var q=S.q.trim().toLowerCase(), list=S.catalog.filter(function(p){
+    if(S.cat==='__cart')return S.cart[p.code]>0;
+    return (!S.cat||p.brand===S.cat)&&(!q||(p.name+' '+p.code).toLowerCase().indexOf(q)>=0);}).slice(0,240);
+  $('prods').innerHTML=list.length?list.map(function(p){var n=S.cart[p.code]||0;
+    return '<div class="p'+(n?' has':'')+'" data-code="'+esc(p.code)+'"><div class="ph" style="background-image:url(\''+esc(encodeURI(p.image||''))+'\')"><b class="num">'+esc(p.code)+'</b>'+(p.stock<=0?('<em>'+t('אזל')+'</em>'):'')+'</div><div class="bd"><div class="nm">'+esc(p.name)+'</div>'+
+      (p.price!=null?'<div class="pr num">'+money(p.price)+'</div>':'')+
+      (n?'<div class="qty"><button data-a="-">−</button><input type="number" inputmode="numeric" min="0" value="'+n+'"><button data-a="+">+</button></div>':('<button class="add" data-a="+">'+t('הוספה')+'</button>'))+'</div></div>';}).join(''):('<div class="empty">'+t('לא נמצאו מוצרים')+'</div>');
+}
+document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('.p [data-a]');if(!b)return;var c=b.closest('.p').dataset.code;setQty(c,(S.cart[c]||0)+(b.dataset.a==='+'?1:-1));});
+document.addEventListener('change',function(ev){var i=ev.target;if(i.matches&&i.matches('.qty input')){setQty(i.closest('.p').dataset.code,Math.max(0,Math.floor(Number(i.value)||0)));}});
+function setQty(code,n){if(n>0)S.cart[code]=Math.min(n,100000);else delete S.cart[code];
+  var el=document.querySelector('.p[data-code="'+(window.CSS&&CSS.escape?CSS.escape(code):code)+'"]');
+  if(el){var p=S.catalog.filter(function(x){return x.code===code;})[0],q=S.cart[code]||0;el.classList.toggle('has',q>0);var slot=el.querySelector('.qty,.add');
+    slot.outerHTML=q?'<div class="qty"><button data-a="-">−</button><input type="number" inputmode="numeric" min="0" value="'+q+'"><button data-a="+">+</button></div>':('<button class="add" data-a="+">'+t('הוספה')+'</button>');}
+  drawBar();touch();}
+function cartItems(){return Object.keys(S.cart).map(function(c){return {code:c,qty:S.cart[c]};});}
+function drawBar(){
+  var b=$('bar');if(!b||S.view!=='new')return;var items=cartItems(),units=items.reduce(function(s,i){return s+i.qty;},0),e=S.edit||{mode:'draft'};
+  if(!items.length&&e.mode==='draft'){b.className='bar';return;}
+  var tot=0,priced=money_ok();if(priced)items.forEach(function(i){var p=S.catalog.filter(function(x){return x.code===i.code;})[0];if(p)tot+=p.price*i.qty;});
+  var owner=canSend(S.branchId), btn;
+  if(e.mode==='sent')btn=('<button class="btn" id="go1">'+t('עדכון ההזמנה במחסן')+'</button>');
+  else if(e.mode==='pending')btn=('<button class="btn ghost" id="go2">'+t('שמירה')+'</button><button class="btn" id="go1">'+t('אישור ושליחה למחסן')+'</button>');
+  else btn=owner?('<button class="btn" id="go1">'+t('שליחה למחסן')+'</button>'):('<button class="btn" id="go1">'+t('שליחה לאישור הזכיין')+'</button>');
+  b.innerHTML='<div class="tot"><b class="num">'+(priced?money(tot):units+(' '+t('יח׳')))+'</b><span>'+items.length+(' '+t('מוצרים'))+(priced?' · '+units+(' '+t('יח׳')):'')+'</span></div><div class="sp"></div>'+(e.mode==='draft'?'<div class="save" id="sv"></div>':'')+btn;
+  b.className='bar show';setSave(S.save);
+  $('go1').onclick=function(){submit(e.mode,owner,false);};if($('go2'))$('go2').onclick=function(){submit('pending',owner,true);};
+}
+var SV = L({ok:'נשמר בהצלחה',busy:'שומר…',off:'אין חיבור לאינטרנט',dirty:'השינויים טרם נשמרו'});
+function setSave(s){S.save=s;var el=$('sv');if(el){el.textContent=SV[s];el.className='save '+(s==='ok'?'':s);}}
+// ---- autosave: drafts live on the server; the browser only keeps codes+quantities of an unsent change (never prices)
+function touch(){if(S.edit&&S.edit.mode!=='draft')return;setSave('dirty');store('madUnsaved:'+S.me.userId+':'+S.branchId,JSON.stringify(S.cart));clearTimeout(touch.t);touch.t=setTimeout(autosave,1200);}
+function autosave(force){
+  if(S.edit&&S.edit.mode!=='draft')return Promise.resolve();
+  if(S.saving){S.again=true;return S.saving;}
+  if(!force&&S.save!=='dirty')return Promise.resolve();
+  var items=cartItems();if(!items.length&&!(S.edit&&S.edit.orderId)){setSave('ok');return Promise.resolve();}
+  setSave('busy');var body={items:items,requestId:rid()};
+  if(S.edit&&S.edit.orderId){body.orderId=S.edit.orderId;body.rev=S.edit.rev;}else body.branchId=S.branchId;
+  S.saving=api('saveDraft',body,true).then(function(d){S.edit={mode:'draft',orderId:d.order.orderId,rev:d.order.rev,returnNote:d.order.returnNote};
+    store('madUnsaved:'+S.me.userId+':'+S.branchId,null);setSave('ok');},function(e){
+    if(e.code==='NET')setSave('off');else if(e.code==='CONFLICT'||e.code==='STATE'){S.edit=null;setSave('dirty');}else setSave('dirty');
+  }).then(function(){S.saving=null;if(S.again){S.again=false;return autosave(true);}});
+  return S.saving;
+}
+function restoreDraft(){
+  if(S.edit)return;
+  var d=S.orders.filter(function(o){return o.branchId===S.branchId&&(o.status==='DRAFT'||o.status==='NEEDS_EDIT')&&(S.me.realRole!=='employee'||o.createdByName===S.me.displayName);})[0];
+  var un=load('madUnsaved:'+S.me.userId+':'+S.branchId);
+  if(d)api('order',{orderId:d.orderId},true).then(function(r){S.edit={mode:'draft',orderId:d.orderId,rev:r.order.rev,returnNote:r.order.status==='NEEDS_EDIT'?r.order.returnNote:''};S.cart={};r.order.items.forEach(function(i){S.cart[i.code]=i.qty;});
+    if(un){try{S.cart=JSON.parse(un);}catch(e){}setSave('dirty');autosave(true);}render();},function(){});
+  else if(un){try{S.cart=JSON.parse(un);}catch(e){}setSave('dirty');autosave(true);}
+}
+function submit(mode,owner,saveOnly){
+  var b=$('go1');if(b.disabled)return;b.disabled=true;b.classList.add('busy');var items=cartItems(),r=rid(),done=function(msg){S.cart={};S.edit=null;store('madUnsaved:'+S.me.userId+':'+S.branchId,null);toast(msg);S.view='orders';refresh();},fail=function(){b.disabled=false;b.classList.remove('busy');refresh();};
+  if(mode==='sent')return api('editSent',{orderId:S.edit.orderId,rev:S.edit.rev,items:items,requestId:r}).then(function(){done(t('ההזמנה עודכנה במחסן'));},fail);
+  if(mode==='pending')return api(saveOnly?'editPending':'sendToWarehouse',{orderId:S.edit.orderId,rev:S.edit.rev,items:items,requestId:r}).then(function(){done(saveOnly?t('השינויים נשמרו'):t('ההזמנה אושרה ונשלחה למחסן'));},fail);
+  autosave(true).then(function(){
+    if(!S.edit||!S.edit.orderId||S.save!=='ok'){b.disabled=false;b.classList.remove('busy');return toast(SV[S.save]||t('לא נשמר'),true);}
+    return api(owner?'sendToWarehouse':'submitForApproval',{orderId:S.edit.orderId,rev:S.edit.rev,requestId:r}).then(function(d){
+      if(d.missing&&d.missing.length)toast((t('מוצרים שאינם זמינים הוסרו:')+' ')+d.missing.join(', '),true);
+      done(owner?t('ההזמנה נשלחה למחסן'):t('ההזמנה נשלחה לאישור הזכיין'));},fail);
+  });
+}
+
+// "Ready" checks and deducts the stock in the warehouse workbook, which takes a while. The worker is not kept waiting: the
+// card shows that the confirmation is running, and the order is shown as ready only when the server has really finished.
+function readyInBackground(id,version){
+  if(S.closing[id])return;S.closing[id]=1;closeSheet();render();
+  api('whReady',{orderId:id,version:version,requestId:rid()},true).then(function(){delete S.closing[id];toast(t('ההזמנה מוכנה')+' · '+id);refresh();},
+    function(e){delete S.closing[id];toast(id+': '+(e&&e.message||t('שגיאה')),true);refresh();});
+}
+function oCard(o,extra){
+  var cls='o'+(o.status==='UPDATED_AFTER_PRINT'?' alert':'')+(o.status==='CANCELLED'&&o.wasPrinted&&!o.cancelAckAt?' stop':'');
+  return '<button class="'+cls+'" data-o="'+esc(o.orderId)+'"><div class="row"><span class="id num">'+esc(o.orderId)+'</span>'+(extra||'')+'<span class="sp"></span>'+(S.closing[o.orderId]?'<span class="pill closing"><i></i>'+t('מאשר מול המלאי…')+'</span>':'<span class="pill s-'+o.status+'">'+ST[o.status]+(o.version>1?' · V'+o.version:'')+'</span>')+'</div>'+
+   '<div class="row mut"><span>'+esc(o.branchName)+'</span><span>·</span><span>'+o.lines+(' '+t('מוצרים')+' · ')+o.units+(' '+t('יח׳')+'</span>')+(o.total!=null?'<span class="sp"></span><b class="num" style="color:var(--ink)">'+money(o.total)+'</b>':'')+'</div>'+
+   '<div class="row mut"><span>'+(o.sentAt?t('נשלחה'):t('נוצרה'))+' <span class="num">'+when(o.sentAt||o.createdAt)+'</span></span><span>·</span><span>'+esc(o.createdByName)+'</span>'+(o.updatedByName&&o.updatedByName!==o.createdByName&&CLOSED.indexOf(o.status)<0?'<span>·</span><span>'+t('עודכן על ידי')+' '+esc(o.updatedByName)+'</span>':'')+'</div></button>';
+}
+function bindOrders(root){Array.prototype.forEach.call(root.querySelectorAll('[data-o]'),function(b){b.onclick=function(){openOrder(b.dataset.o);};});}
+function group(list,defs){return defs.map(function(d){var l=list.filter(function(o){return d[1].indexOf(o.status)>=0;});return l.length?'<div class="sec">'+d[0]+' · '+l.length+'</div><div class="cols">'+l.map(function(o){return oCard(o);}).join('')+'</div>':'';}).join('');}
+function vOrders(m){
+  var l=mine().filter(function(o){return CLOSED.indexOf(o.status)<0;}).sort(function(a,b){return b.updatedAt-a.updatedAt;});
+  var rdy=mine().filter(function(o){return o.status==='READY'&&Date.now()-o.readyAt<48*3600000;}).sort(function(a,b){return b.readyAt-a.readyAt;});
+  var hd='<div class="row" style="margin-bottom:10px"><h2 style="margin:0">'+t('הזמנות פעילות בסניף')+'</h2><b class="pill num" id="actN" style="font-size:15px">'+l.length+'</b><span class="sp"></span>'+(l.length&&S.me.role!=='warehouse'?'<button class="btn sm" id="mk">'+t('הזמנה חדשה')+'</button>':'')+'</div>';
+  var tail=rdy.length?'<div class="sec">'+t('מוכנות לאחרונה')+' · '+rdy.length+'</div><div class="cols">'+rdy.map(function(o){return oCard(o);}).join('')+'</div>':'';
+  m.innerHTML=hd+(l.length?group(l,[[t('ממתינות לאישור'),['PENDING_OWNER']],[t('נדרשת עריכה'),['NEEDS_EDIT']],[t('עודכנו לאחר הדפסה'),['UPDATED_AFTER_PRINT']],[t('בהכנה'),['PREPARING']],[t('במחסן'),['AT_WAREHOUSE']],[t('טיוטות'),['DRAFT']]]):('<div class="empty">'+t('אין הזמנות פעילות')+'<br><br><button class="btn" id="mk">'+t('הזמנה חדשה')+'</button></div>'))+tail;
+  if($('mk'))$('mk').onclick=function(){go('new');};bindOrders(m);
+}
+function vBoard(m){
+  var all=S.orders, stop=all.filter(function(o){return o.status==='CANCELLED'&&o.wasPrinted&&!o.cancelAckAt;}), upd=all.filter(function(o){return o.status==='UPDATED_AFTER_PRINT';});
+  var h='';
+  if(stop.length)h+=('<div class="banner b live"><b>'+t('יש להפסיק הכנה:')+'</b> ')+stop.length+(' '+t('הזמנות מודפסות בוטלו על ידי הסניף')+'</div><div class="cols">')+stop.map(function(o){return oCard(o);}).join('')+'</div>';
+  if(upd.length)h+=('<div class="banner w live" style="margin-top:12px"><b>'+t('שימו לב:')+'</b> ')+upd.length+(' '+t('הזמנות עודכנו לאחר ההדפסה. הדף שהודפס אינו בתוקף עד לאישור קבלת השינויים')+'</div><div class="cols">')+upd.map(function(o){return oCard(o);}).join('')+'</div>';
+  var nw=all.filter(function(o){return o.status==='AT_WAREHOUSE';}).sort(function(a,b){return a.sentAt-b.sentAt;}), pr=all.filter(function(o){return o.status==='PREPARING';});
+  h+=('<div class="sec">'+t('הזמנות חדשות')+' · ')+nw.length+'</div><div class="cols">'+(nw.map(function(o){return oCard(o,S.seenNew[o.orderId]?'':('<span class="new">'+t('חדש')+'</span>'));}).join('')||('<div class="mut">'+t('אין הזמנות חדשות')+'</div>'))+'</div>';
+  h+=('<div class="sec">'+t('בהכנה')+' · ')+pr.length+'</div><div class="cols">'+(pr.map(function(o){return oCard(o);}).join('')||('<div class="mut">'+t('אין הזמנות בהכנה')+'</div>'))+'</div>';
+  m.innerHTML=h;bindOrders(m);
+}
+function lCard(o){return '<details class="o" style="display:block;text-align:start"><summary style="list-style:none;cursor:pointer"><div class="row"><b class="num">'+esc(o.orderId)+'</b><span class="sp"></span><span class="pill">'+ST[o.status]+'</span></div><div class="mut">'+esc(o.branchName)+' · '+when(o.createdAt)+' · '+o.lines+' '+t('מוצרים')+' · '+o.units+' '+t('יח׳')+(o.total!=null?' · ₪'+o.total:'')+'</div></summary><table style="width:100%;margin-top:8px;font-size:13px">'+o.items.map(function(i){return '<tr><td class="num">'+esc(i.code)+'</td><td>'+esc(i.name)+'</td><td class="num">'+i.qty+'</td>'+(i.price!=null?'<td class="num">₪'+i.price+'</td>':'')+'</tr>';}).join('')+'</table></details>';}
+function vArchive(m){
+  var f=S.hf||(S.hf={q:'',status:'',from:'',to:'',page:1,branchId:'',legacy:false}), br=S.me.branches||[];
+  m.innerHTML=('<div class="card grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px"><input class="in" id="hq" placeholder="'+t('מספר הזמנה או מוצר')+'" value="')+esc(f.q)+'">'+(br.length>1?('<select class="in" id="hb"><option value="">'+t('כל הסניפים')+'</option>')+br.map(function(b){return '<option value="'+esc(b.branchId)+'"'+(f.branchId===b.branchId?' selected':'')+'>'+esc(b.name)+'</option>';}).join('')+'</select>':'')+('<select class="in" id="hs"><option value="">'+t('כל הסטטוסים')+'</option>')+CLOSED.map(function(s){return '<option value="'+s+'"'+(f.status===s?' selected':'')+'>'+ST[s]+'</option>';}).join('')+'</select><input class="in" id="hf" type="date" value="'+esc(f.from)+'"><input class="in" id="ht" type="date" value="'+esc(f.to)+('"><select class="in" id="hsrc"><option value="">'+t('המערכת החדשה')+'</option><option value="1"'+(f.legacy?' selected':'')+'>'+t('ארכיון ישן')+'</option></select><button class="btn" id="hgo">'+t('חיפוש')+'</button></div><div id="hl"><div class="skel"></div></div>');
+  var run=function(){f.q=$('hq').value;f.status=$('hs').value;f.from=$('hf').value;f.to=$('ht').value;f.legacy=!!$('hsrc').value;f.branchId=$('hb')?$('hb').value:(br.length===1?br[0].branchId:'');
+    $('hl').innerHTML='<div class="skel"></div>';
+    api('history',{q:f.q,status:f.status,branchId:f.branchId,legacy:f.legacy?1:0,from:f.from?new Date(f.from+'T00:00:00').getTime():0,to:f.to?new Date(f.to+'T23:59:59').getTime():0,page:f.page}).then(function(d){
+      $('hl').innerHTML=d.orders.length?'<div class="mut" style="margin-bottom:8px">'+d.count+(' '+t('הזמנות')+'</div><div class="cols">')+d.orders.map(function(o){return o.legacy?lCard(o):oCard(o);}).join('')+'</div>'+(d.count>d.page*30?('<div style="text-align:center;margin-top:14px"><button class="btn soft" id="more">'+t('עוד')+'</button></div>'):''):('<div class="empty">'+t('לא נמצאו הזמנות')+'</div>');
+      bindOrders($('hl'));if($('more'))$('more').onclick=function(){f.page++;run();};},function(){$('hl').innerHTML='<div class="empty">'+t('לא נמצאו הזמנות')+'</div>';});};
+  $('hgo').onclick=function(){f.page=1;run();};run();
+}
+function vNotifs(m){vNotifsList(m);pushCard(m);}
+function vNotifsList(m){
+  m.innerHTML=S.notifs.length?'<div class="grid">'+S.notifs.map(function(n){return '<button class="o" data-o="'+esc(n.orderId)+'" style="'+(n.unread?'border-color:var(--ink)':'')+'"><div class="row"><b>'+esc(NT[n.type]||n.type)+'</b><span class="sp"></span><span class="mut num">'+when(n.at)+'</span></div><div class="mut"><span class="num">'+esc(n.orderId)+'</span>'+(n.data&&n.data.by?' · '+esc(n.data.by):'')+(n.data&&n.data.reason?' · '+esc(n.data.reason):'')+'</div></button>';}).join('')+'</div>':('<div class="empty">'+t('אין התראות')+'</div>');
+  bindOrders(m);if(S.notifs.some(function(n){return n.unread;}))api('markNotifsRead',null,true).then(function(){S.notifs.forEach(function(n){n.unread=false;});});
+}
+
+// ---------------------------------------------------------------- phone notifications (only when the page runs on the site, not inside Apps Script)
+var PUSH_OK = !!API && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function pushDb(){return new Promise(function(res,rej){var r=indexedDB.open('madPush',1);r.onupgradeneeded=function(){r.result.createObjectStore('kv');};r.onsuccess=function(){res(r.result);};r.onerror=function(){rej(r.error);};});}
+function pushSet(v){return pushDb().then(function(db){return new Promise(function(res,rej){var tx=db.transaction('kv','readwrite');if(v)tx.objectStore('kv').put(v,'cfg');else tx.objectStore('kv').delete('cfg');tx.oncomplete=function(){res();};tx.onerror=function(){rej(tx.error);};});});}
+function b64u(sx){sx=sx.replace(/-/g,'+').replace(/_/g,'/');var raw=atob(sx+'==='.slice((sx.length+3)%4)),o=new Uint8Array(raw.length);for(var k=0;k<raw.length;k++)o[k]=raw.charCodeAt(k);return o;}
+function pushOn(){
+  return Notification.requestPermission().then(function(p){
+    if(p!=='granted')throw new Error(t('ההתראות חסומות בדפדפן. יש לאפשר אותן בהגדרות האתר'));
+    return navigator.serviceWorker.register(window.MAD_SW_URL||'/storeg-sw.js',{scope:window.MAD_SW_SCOPE||location.pathname});
+  }).then(function(reg){return navigator.serviceWorker.ready.then(function(){return reg;},function(){return reg;});}).then(function(reg){
+    return api('pushKey').then(function(d){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(d.key)});});
+  }).then(function(sub){
+    var a=new Uint8Array(36);crypto.getRandomValues(a);var key=Array.prototype.map.call(a,function(x){return ('0'+x.toString(16)).slice(-2);}).join('');
+    return api('pushSubscribe',{endpoint:sub.endpoint,key:key,ua:navigator.userAgent.slice(0,80),requestId:rid()}).then(function(d){
+      store('madPushSub',d.subId);return pushSet({api:API,subId:d.subId,key:key,page:location.href.split('#')[0]});});
+  });
+}
+function pushOff(){
+  var id=load('madPushSub');store('madPushSub',null);
+  var p=id&&S.token?send({action:'pushUnsubscribe',token:S.token,subId:id,requestId:rid()}).catch(function(){}):Promise.resolve();
+  try{pushSet(null).catch(function(){});navigator.serviceWorker.getRegistration(window.MAD_SW_SCOPE||location.pathname).then(function(r){return r&&r.pushManager.getSubscription();}).then(function(x){if(x)x.unsubscribe();}).catch(function(){});}catch(e){}
+  return p;
+}
+function pushCard(m){
+  if(!API)return;
+  var on=!!load('madPushSub'), ios=/iphone|ipad|ipod/i.test(navigator.userAgent), h='<div class="card" style="margin-bottom:12px"><div class="row"><b>'+t('התראות לטלפון')+'</b><span class="sp"></span>';
+  if(!PUSH_OK)h+='</div><div class="mut" style="margin-top:6px">'+(ios?t('באייפון: יש להוסיף את העמוד למסך הבית (שיתוף ← הוספה למסך הבית), לפתוח אותו משם ואז להפעיל התראות'):t('הדפדפן הזה אינו תומך בהתראות'))+'</div></div>';
+  else h+=(on?('<button class="btn sm soft" id="pTest">'+t('שליחת התראת בדיקה')+'</button> <button class="btn sm ghost" id="pOff">'+t('כיבוי')+'</button>'):('<button class="btn sm" id="pOn">'+t('הפעלת התראות')+'</button>'))+'</div><div class="mut" style="margin-top:6px">'+(on?t('ההתראות פעילות במכשיר הזה'):t('קבלו התראה מיידית גם כשהעמוד סגור'))+'</div></div>';
+  m.insertAdjacentHTML('afterbegin',h);
+  if($('pOn'))$('pOn').onclick=function(){var b=this;b.classList.add('busy');pushOn().then(function(){toast(t('ההתראות הופעלו'));render();},function(e){b.classList.remove('busy');toast((e&&e.message)||t('שגיאה'),true);});};
+  if($('pOff'))$('pOff').onclick=function(){pushOff().then(function(){toast(t('ההתראות כובו'));render();});};
+  if($('pTest'))$('pTest').onclick=function(){api('pushTest').then(function(d){var ok=d.codes.filter(function(c){return c>=200&&c<300;}).length;toast(ok?t('התראת בדיקה נשלחה'):t('השליחה נכשלה')+' ('+d.codes.join(',')+')',!ok);});};
+}
+
+// ---------------------------------------------------------------- order sheet
+function sheet(title,body,actions){
+  $('sheet').innerHTML='<div class="hd"><h2 style="margin:0;font-size:17px">'+title+('</h2><span class="sp"></span><button class="btn sm soft" id="shx">'+t('סגירה')+'</button></div><div class="bdy">')+body+'</div>'+(actions&&actions.length?'<div class="ft">'+actions.map(function(a,i){return '<button class="btn '+(a[1]||'')+'" data-i="'+i+'">'+a[0]+'</button>';}).join('')+'</div>':'');
+  $('sheet').className='sheet on';$('veil').className='veil on';$('shx').onclick=closeSheet;$('veil').onclick=closeSheet;
+  Array.prototype.forEach.call($('sheet').querySelectorAll('.ft .btn'),function(b){b.onclick=function(){if(b.classList.contains('busy'))return;b.classList.add('busy');var p=actions[b.dataset.i][2](b);if(p&&p.then)p.then(null,function(){}).then(function(){b.classList.remove('busy');});else b.classList.remove('busy');};});
+}
+function closeSheet(){$('sheet').className='sheet';$('veil').className='veil';}
+function itemsTable(items,diff){
+  var d=diff||{added:[],removed:[],changed:[]},add={},chg={};d.added.forEach(function(x){add[x.code]=1;});d.changed.forEach(function(x){chg[x.code]=x;});
+  var priced=items.length&&items[0].price!=null;
+  return ('<table><tr><th>'+t('קוד')+'</th><th>'+t('מוצר')+'</th><th>'+t('כמות')+'</th>')+(priced?('<th>'+t('מחיר')+'</th><th>'+t('סה״כ')+'</th>'):'')+'</tr>'+items.map(function(i){var c=chg[i.code];
+    return '<tr class="'+(add[i.code]?'add':c?'chg':'')+'"><td class="num">'+esc(i.code)+'</td><td>'+esc(i.name)+(add[i.code]?(' <b>('+t('נוסף')+')</b>'):'')+'</td><td class="num">'+(c?'<span class="old">'+c.from+'</span><span class="neu">'+c.to+'</span>':i.qty)+'</td>'+(priced?'<td class="num">'+money(i.price)+'</td><td class="num">'+money(i.price*i.qty)+'</td>':'')+'</tr>';}).join('')+
+    d.removed.map(function(x){return '<tr class="del"><td class="num">'+esc(x.code)+'</td><td>'+esc(x.name)+(' ('+t('הוסר')+')</td><td class="num">')+x.qty+'</td>'+(priced?'<td></td><td></td>':'')+'</tr>';}).join('')+'</table>';
+}
+function openOrder(id){
+  sheet((t('הזמנה')+' <span class="num">')+esc(id)+'</span>','<div class="skel"></div>');
+  api('order',{orderId:id}).then(function(d){
+    var o=d.order,role=S.me.role,co=brType(o.branchId)==='company',wh=role==='warehouse'||(role==='admin'&&S.view==='board'),owner=role==='franchisee'||role==='admin',A=[],h='';S.seenNew[id]=1;
+    var act=function(action,body,msg){return api(action,Object.assign({orderId:id,rev:o.rev,requestId:rid()},body||{})).then(function(){toast(msg);closeSheet();refresh();},function(e){if(e.code==='CONFLICT'||e.code==='STATE'||e.code==='BUSY'){refresh();openOrder(id);}});};
+    var ask=function(q){var v=window.prompt(q,'');return v===null?null:v;};
+    h+='<div class="row wrap" style="margin-bottom:10px"><span class="pill s-'+o.status+'">'+ST[o.status]+('</span><span class="pill">'+t('גרסה')+' V')+(o.version||0)+'</span><span class="mut">'+esc(o.branchName)+'</span></div>';
+    if(o.status==='UPDATED_AFTER_PRINT')h+=('<div class="banner w live"><div><b>'+t('ההזמנה עודכנה לאחר ההדפסה.')+'</b><br>'+t('הודפסה גרסה')+' V')+o.printedVersion+(' · '+t('הגרסה העדכנית')+' V')+o.version+('<br>'+t('עודכן על ידי')+' ')+esc(o.updatedByName)+' · <span class="num">'+when(o.updatedAt)+('</span><br>'+t('הדף שהודפס אינו בתוקף.')+'</div></div>');
+    if(o.status==='CANCELLED')h+='<div class="banner b'+(o.wasPrinted&&!o.cancelAckAt?' live':'')+('"><div><b>'+t('ההזמנה בוטלה'))+(o.wasPrinted?(' '+t('לאחר הדפסה. יש להפסיק את ההכנה.')):'.')+'</b><br>'+esc(o.updatedByName)+' · <span class="num">'+when(o.closedAt)+'</span>'+(o.cancelReason?('<br>'+t('סיבה:')+' ')+esc(o.cancelReason):'')+'</div></div>';
+    if(o.status==='NEEDS_EDIT'&&o.returnNote)h+=('<div class="banner w">'+t('הערת הזכיין:')+' ')+esc(o.returnNote)+'</div>';
+    if(o.status==='REJECTED'&&o.cancelReason)h+=('<div class="banner b">'+t('סיבת הדחייה:')+' ')+esc(o.cancelReason)+'</div>';
+    h+=itemsTable(o.items,d.sincePrint);
+    if(o.total!=null)h+=('<div class="row" style="margin-top:12px"><span class="mut">'+t('סה״כ לפני מע״מ')+'</span><span class="sp"></span><b class="num" style="font-size:18px">')+money(o.total)+'</b></div>';
+    if(o.note)h+=('<p class="mut">'+t('הערה:')+' ')+esc(o.note)+'</p>';
+    h+=('<div class="sec">'+t('היסטוריה')+'</div><div class="tl"><div><b>'+t('נוצרה')+'</b>')+esc(o.createdByName)+' · <span class="num">'+when(o.createdAt)+'</span></div>'+d.versions.map(function(v){var c=v.diff?(' · +'+v.diff.added.length+' / −'+v.diff.removed.length+' / ~'+v.diff.changed.length):'';return '<div><b>V'+v.version+' · '+(v.action==='SENT'?t('נשלחה למחסן'):t('עודכנה'))+'</b>'+esc(v.userName)+' · <span class="num">'+when(v.at)+'</span>'+c+'</div>';}).join('')+
+      (o.printedAt?('<div><b>'+t('הודפסה')+' (V')+o.printedVersion+')</b><span class="num">'+when(o.printedAt)+'</span></div>':'')+(o.readyAt?('<div><b>'+t('מוכנה')+'</b><span class="num">')+when(o.readyAt)+('</span> · '+t('זמן הכנה')+' ')+dur(o.readyAt-o.sentAt)+'</div>':'')+'</div>';
+    var toCart=function(mode){S.cart={};o.items.forEach(function(i){S.cart[i.code]=i.qty;});S.edit=mode==='new'?null:{mode:mode,orderId:id,rev:o.rev,by:o.createdByName,returnNote:o.returnNote};S.branchId=o.branchId;S.catalog=S.catBranch===o.branchId?S.catalog:null;closeSheet();go('new');if(mode==='new')touch();};
+    if(wh){
+      if(o.status==='AT_WAREHOUSE')A.push([t('הדפסה והתחלת הכנה'),'',function(){return api('whPrint',{orderId:id,requestId:rid()}).then(function(r){printOrder(r.order,null);closeSheet();refresh();});}]);
+      if(o.status==='PREPARING'){A.push([t('הדפסה חוזרת'),'ghost',function(){printOrder(o,null);}]);A.push([t('אישור סיום הכנת הזמנה'),'ok',function(){if(!window.confirm(t('לאשר שההזמנה מוכנה? המלאי יעודכן.')))return;readyInBackground(id,o.version);}]);}
+      if(o.status==='UPDATED_AFTER_PRINT'){A.push([t('הדפסת גרסה אחרונה'),'ghost',function(){printOrder(o,null);}]);A.push([t('הדפסת שינויים בלבד'),'ghost',function(){printOrder(o,d.sincePrint);}]);
+        A.push([t('אישור קבלת השינויים'),'',function(){return api('whAck',{orderId:id,version:o.version,requestId:rid()}).then(function(){toast(t('השינויים אושרו'));refresh();openOrder(id);},function(){refresh();openOrder(id);});}]);}
+      if(o.status==='CANCELLED'&&o.wasPrinted&&!o.cancelAckAt)A.push([t('אישור: ההכנה הופסקה'),'bad',function(){return api('whAckCancel',{orderId:id,requestId:rid()}).then(function(){closeSheet();refresh();});}]);
+    }else{
+      var ownDraft=(o.status==='DRAFT'||o.status==='NEEDS_EDIT');
+      if(ownDraft&&o.createdByName!==S.me.displayName)h+='<p class="mut">'+t('טיוטה של')+' '+esc(o.createdByName)+'</p>';
+      if(ownDraft){A.push([t('המשך עריכה'),'',function(){toCart('draft');}]);A.push([t('מחיקת טיוטה'),'ghost',function(){if(window.confirm(t('לבטל את הטיוטה?')))return act('cancel',{reason:t('טיוטה בוטלה')},t('הטיוטה בוטלה'));}]);}
+      if(owner&&o.status==='PENDING_OWNER'){A.push([t('אישור ושליחה למחסן'),'ok',function(){return act('sendToWarehouse',null,t('ההזמנה אושרה ונשלחה למחסן'));}]);A.push([t('עריכה'),'ghost',function(){toCart('pending');}]);
+        A.push([t('החזרה לעובד'),'ghost',function(){var r=ask(t('מה צריך לתקן?'));if(r!==null)return act('returnToEmployee',{reason:r},t('ההזמנה הוחזרה לעובד'));}]);A.push([t('דחייה'),'bad',function(){var r=ask(t('סיבת הדחייה'));if(r!==null)return act('reject',{reason:r},t('ההזמנה נדחתה'));}]);}
+      if(IN_WH.indexOf(o.status)>=0){if(canDo(o.branchId,'editSent'))A.push([t('עריכת ההזמנה'),'',function(){toCart('sent');}]);if(canDo(o.branchId,'cancelSent'))A.push([t('ביטול ההזמנה'),'bad',function(){var r=ask(t('סיבת הביטול'));if(r!==null)return act('cancel',{reason:r},t('ההזמנה בוטלה'));}]);}
+      if(CLOSED.indexOf(o.status)>=0)A.push([t('הזמנה חוזרת'),'',function(){toCart('new');toast(t('המוצרים נוספו לסל. מחירים וזמינות יעודכנו לפי הקטלוג הנוכחי'));}]);
+    }
+    sheet((t('הזמנה')+' <span class="num">')+esc(id)+'</span>',h,A);
+  },function(){closeSheet();});
+}
+function printOrder(o,diff){
+  var keepL=LANG,pl=load('madPrintLang');if(pl==='ar'||pl==='he')LANG=pl;
+  try{printBuild(o,diff);}finally{LANG=keepL;}
+  setTimeout(function(){window.print();},150);
+}
+function printBuild(o,diff){
+  var rows=diff?diff.added.map(function(x){return [t('נוסף'),x.code,x.name,x.qty];}).concat(diff.changed.map(function(x){return [t('שינוי כמות'),x.code,x.name,x.from+' ← '+x.to];}),diff.removed.map(function(x){return [t('הוסר'),x.code,x.name,x.qty];})):o.items.map(function(i){return ['',i.code,i.name,i.qty];});
+  $('print').innerHTML='<h1>MAD</h1><p><b>'+(diff?t('דף שינויים בלבד'):t('הזמנה'))+' '+esc(o.orderId)+('</b> · '+t('גרסה')+' V')+o.version+' · '+esc(o.branchName)+' · '+when(Date.now())+(diff?('<br>'+t('הדף הקודם אינו בתוקף')):'')+'</p><table>'+
+    '<tr>'+(diff?('<th>'+t('שינוי')+'</th>'):'')+('<th>'+t('קוד')+'</th><th>'+t('מוצר')+'</th><th>'+t('כמות')+'</th><th>✓</th></tr>')+rows.map(function(r){return '<tr>'+(diff?'<td>'+r[0]+'</td>':'')+'<td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+esc(r[3])+'</td><td></td></tr>';}).join('')+'</table>';
+}
+
+// ---------------------------------------------------------------- team / admin
+var PERM = L({order:'יצירת הזמנות ועריכתן',submit:'שליחת הזמנות',history:'צפייה בארכיון',editSent:'עריכת הזמנה שנשלחה (סניף חברה)',cancelSent:'ביטול הזמנה שנשלחה (סניף חברה)'});
+function tempPass(){var a=new Uint32Array(4),s='abcdefghjkmnpqrstuvwxyz',x='';crypto.getRandomValues(a);for(var i=0;i<6;i++)x+=s[(a[i%2]>>>(i*5))%s.length];return 'Mad-'+x+(10+a[2]%90);}
+/** A temporary password is shown exactly once, to the person who created it. It is never stored in readable form. */
+function showTemp(title,username,pw){
+  sheet(title,('<div class="grid"><div class="banner w"><div>'+t('סיסמה זמנית. היא מוצגת פעם אחת בלבד, ובכניסה הראשונה המשתמש יידרש לבחור סיסמה אישית.')+'</div></div><div class="card"><div class="mut">'+t('שם משתמש')+'</div><b class="num" id="tu" style="font-size:18px;user-select:all">')+esc(username)+('</b><div class="mut" style="margin-top:10px">'+t('סיסמה זמנית')+'</div><b class="num" id="tp" style="font-size:22px;letter-spacing:.04em;user-select:all">')+esc(pw)+'</b></div></div>',
+   [[t('העתקה'),'',function(){var x=(t('שם משתמש:')+' ')+username+('\n'+t('סיסמה זמנית:')+' ')+pw;if(navigator.clipboard)navigator.clipboard.writeText(x).then(function(){toast(t('הועתק'));},function(){toast(t('סמנו והעתיקו ידנית'),true);});}],[t('סיום'),'ghost',function(){closeSheet();render();}]]);
+}
+function branchName(id){var b=(S.allBranches||S.me.branches).filter(function(x){return x.branchId===id;})[0];return b?b.name:id;}
+function userForm(u,isAdmin){
+  var bs=S.allBranches||S.me.branches, roles=isAdmin?['franchisee','employee','warehouse','admin']:['employee'],role=u?u.role:(isAdmin?'franchisee':'employee');
+  return '<div class="grid">'+((!u||isAdmin)?('<label class="f">'+t('שם משתמש (אנגלית)')+'<input class="in" id="fu" autocapitalize="none" value="')+esc(u?u.username:'')+'"></label>':'')+('<label class="f">'+t('שם מלא')+'<input class="in" id="fn" value="')+esc(u?u.displayName:'')+'"></label>'+
+   (isAdmin?('<label class="f">'+t('תפקיד')+'<select class="in" id="fr">')+roles.map(function(r){return '<option value="'+r+'"'+(role===r?' selected':'')+'>'+ROLE[r]+'</option>';}).join('')+'</select></label>':'')+
+   ('<div class="f">'+t('סניפים'))+(isAdmin?(' <span class="mut">('+t('לזכיין אפשר לשייך כמה סניפים')+')</span>'):'')+'</div><div class="row wrap" style="max-height:190px;overflow:auto">'+bs.map(function(b){return '<label class="chip"><input type="checkbox" class="fb" value="'+esc(b.branchId)+'"'+(u?(u.branchIds.indexOf(b.branchId)>=0?' checked':''):(!isAdmin&&b.branchId===S.branchId?' checked':''))+'> '+esc(b.name)+'</label>';}).join('')+'</div>'+
+   '<div id="permBox"'+(role==='employee'?'':' style="display:none"')+('><div class="f">'+t('הרשאות העובד')+' <span class="mut">('+t('מחירי הסיטונאות אינם זמינים לעובדים בשום מצב')+')</span></div><div class="row wrap">')+Object.keys(PERM).map(function(k){return '<label class="chip"><input type="checkbox" class="fpm" value="'+k+'"'+((u&&u.perms?u.perms:['order','submit','history']).indexOf(k)>=0?' checked':'')+'> '+PERM[k]+'</label>';}).join('')+'</div></div>'+
+   (u?'':('<p class="mut">'+t('סיסמה זמנית תיווצר אוטומטית ותוצג לך פעם אחת.')+'</p>'))+'</div>';
+}
+function collectUser(){var o={displayName:$('fn').value,branchIds:Array.prototype.map.call(document.querySelectorAll('.fb:checked'),function(c){return c.value;})};if($('fr'))o.role=$('fr').value;if($('fu'))o.username=$('fu').value.trim();
+  if(!$('fr')||$('fr').value==='employee')o.perms=Array.prototype.map.call(document.querySelectorAll('.fpm:checked'),function(c){return c.value;});return o;}
+function bindUserForm(){if($('fr'))$('fr').onchange=function(){$('permBox').style.display=this.value==='employee'?'':'none';};}
+function newUser(isAdmin,preset){
+  sheet(t('חשבון חדש'),userForm(null,isAdmin),[[t('יצירת חשבון'),'',function(){var b=collectUser(),pw=tempPass();b.password=pw;b.role=b.role||'employee';b.requestId=rid();if(b.role!=='employee')delete b.perms;
+    return api('userCreate',b).then(function(d){showTemp(t('החשבון נוצר'),d.user.username,pw);});}]]);
+  bindUserForm();if(preset){Array.prototype.forEach.call(document.querySelectorAll('.fb'),function(c){c.checked=c.value===preset;});}
+}
+function userCard(u){
+  return '<div class="card ucard" data-q="'+esc((u.displayName+' '+u.username+' '+u.branchIds.map(branchName).join(' ')).toLowerCase())+'"><div class="row"><b>'+esc(u.displayName)+'</b><span class="sp"></span><span class="pill">'+ROLE[u.role]+'</span></div><div class="mut num">'+esc(u.username)+'</div><div class="mut">'+u.branchIds.map(function(id){return esc(branchName(id));}).join(' · ')+'</div>'+
+   ('<div class="mut" style="margin-top:4px">'+t('כניסה אחרונה:')+' ')+(u.lastLoginAt?when(u.lastLoginAt):t('טרם התחבר'))+'</div>'+
+   '<div class="row wrap" style="margin-top:10px"><span class="pill" style="'+(u.active?'':'color:var(--bad)')+'">'+(u.active?(u.lockedOut?t('נעול זמנית'):t('פעיל')):t('מושבת'))+'</span>'+(u.mustChangePassword?('<span class="pill" style="color:#8a5a00">'+t('סיסמה זמנית')+'</span>'):'')+'<span class="sp"></span><button class="btn sm soft" data-e="'+esc(u.userId)+('">'+t('ניהול')+'</button></div></div>');
+}
+function manageUser(u,isAdmin){
+  var self=u.userId===S.me.userId;
+  sheet(esc(u.displayName),userForm(u,isAdmin)+('<div class="sec">'+t('אבטחה')+'</div><div class="row wrap"><button class="btn sm soft" id="uReset">'+t('איפוס סיסמה')+'</button><button class="btn sm soft" id="uOut">'+t('ניתוק מכל המכשירים')+'</button>')+(self?'':'<button class="btn sm ghost" id="uTog">'+(u.active?t('השבתת החשבון'):t('הפעלת החשבון'))+'</button>')+('</div><div class="sec">'+t('מכשירים מחוברים')+'</div><div id="uSes" class="mut">'+t('טוען…')+'</div>'),
+   [[t('שמירה'),'',function(){var x=collectUser();x.userId=u.userId;if(!isAdmin){delete x.role;delete x.username;}if((x.role||u.role)!=='employee')delete x.perms;return api('userUpdate',x).then(function(){toast(t('נשמר'));closeSheet();render();});}]]);
+  bindUserForm();
+  api('userSessions',{userId:u.userId},true).then(function(d){$('uSes').innerHTML=d.sessions.length?d.sessions.map(function(s){return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div><b>'+esc(s.device||t('מכשיר'))+'</b>'+(s.current?(' <span class="pill">'+t('המכשיר הזה')+'</span>'):'')+('<div class="mut">'+t('מחובר מאז')+' ')+when(s.since)+(s.lastActive?(' · '+t('פעילות אחרונה')+' ')+when(s.lastActive):'')+'</div></div></div>';}).join(''):t('אין מכשירים מחוברים');},function(){$('uSes').textContent='';});
+  $('uReset').onclick=function(){if(!confirm((t('לאפס את הסיסמה של')+' ')+u.username+('? '+t('המשתמש ינותק מכל המכשירים.'))))return;var pw=tempPass();api('userUpdate',{userId:u.userId,password:pw}).then(function(){showTemp(t('הסיסמה אופסה'),u.username,pw);});};
+  $('uOut').onclick=function(){api('userLogoutAll',{userId:u.userId}).then(function(d){toast((t('נותקו')+' ')+d.closed+(' '+t('מכשירים')));if(self)return logout(true);closeSheet();render();});};
+  if($('uTog'))$('uTog').onclick=function(){if(u.active&&!confirm((t('להשבית את')+' ')+u.username+('? '+t('החשבון ינותק מיד מכל המכשירים.'))))return;api('userUpdate',{userId:u.userId,active:!u.active}).then(function(){toast(u.active?t('החשבון הושבת'):t('החשבון הופעל'));closeSheet();render();});};
+}
+function bindUsers(root,users,isAdmin){Array.prototype.forEach.call(root.querySelectorAll('[data-e]'),function(b){b.onclick=function(){manageUser(users.filter(function(x){return x.userId===b.dataset.e;})[0],isAdmin);};});}
+function vTeam(m){
+  api('users').then(function(d){
+    m.innerHTML=('<div class="row" style="margin-bottom:12px"><h2 style="margin:0">'+t('עובדי הסניפים שלי')+'</h2><span class="sp"></span><button class="btn sm" id="nu">'+t('עובד חדש')+'</button></div><div class="cols">')+(d.users.map(userCard).join('')||('<div class="empty">'+t('אין חשבונות עובדים')+'</div>'))+'</div>';
+    $('nu').onclick=function(){newUser(false);};bindUsers(m,d.users,false);
+  },function(){m.innerHTML=('<div class="empty">'+t('אין הרשאה')+'</div>');});
+}
+function vDash(m){
+  m.innerHTML='<div class="kpi">'+'<div class="skel"></div>'.repeat(4)+'</div>';
+  api('dashboard').then(function(d){var T=d.totals,k=function(n,l){return '<div class="card"><b class="num">'+n+'</b><span>'+l+'</span></div>';};
+    m.innerHTML='<div class="kpi">'+k(T.AT_WAREHOUSE||0,t('הזמנות חדשות'))+k(T.PENDING_OWNER||0,t('ממתינות לאישור'))+k(T.PREPARING||0,t('בהכנה'))+k(T.UPDATED_AFTER_PRINT||0,t('עודכנו לאחר הדפסה'))+k(T.READY||0,t('מוכנות'))+k(T.CANCELLED||0,t('בוטלו'))+k(d.avgPrepMs?dur(d.avgPrepMs):'—',t('זמן הכנה ממוצע'))+k(d.late.length,(t('באיחור (מעל')+' ')+d.lateHours+(' '+t('שע׳')+')'))+'</div>'+
+     (d.late.length?('<div class="banner b"><b>'+t('הזמנות באיחור')+'</b></div><div class="cols" style="margin-bottom:14px">')+d.late.map(function(o){return oCard(o);}).join('')+'</div>':'')+
+     ('<div class="card" style="overflow:auto"><table><tr><th>'+t('סניף')+'</th><th>'+t('חדשות')+'</th><th>'+t('ממתינות')+'</th><th>'+t('בהכנה')+'</th><th>'+t('עודכנו')+'</th><th>'+t('מוכנות')+'</th><th>'+t('בוטלו')+'</th><th>'+t('באיחור')+'</th></tr>')+d.branches.map(function(b){var c=b.counts;return '<tr><td>'+esc(b.name)+(b.active===false?(' <span class="mut">('+t('לא פעיל')+')</span>'):'')+'</td>'+['AT_WAREHOUSE','PENDING_OWNER','PREPARING','UPDATED_AFTER_PRINT','READY','CANCELLED'].map(function(s){return '<td class="num">'+(c[s]||'')+'</td>';}).join('')+'<td class="num" style="'+(b.late?'color:var(--bad);font-weight:700':'')+'">'+(b.late||'')+'</td></tr>';}).join('')+'</table></div>';
+    bindOrders(m);});
+}
+function vManage(m){
+  m.innerHTML='<div class="cols">'+'<div class="skel" style="height:96px"></div>'.repeat(6)+'</div>';
+  Promise.all([api('branches'),api('users')]).then(function(r){
+    var bs=r[0].branches,us=r[1].users;S.allBranches=bs;
+    var of=function(id){return us.filter(function(u){return u.branchIds.indexOf(id)>=0;});},free=us.filter(function(u){return !u.branchIds.length;});
+    var noOwner=bs.filter(function(b){return b.active&&b.type!=='company'&&!of(b.branchId).some(function(u){return u.role==='franchisee'&&u.active;});}).length;
+    m.innerHTML=('<div class="row wrap" style="margin-bottom:12px"><h2 style="margin:0">'+t('ניהול סניפים ומשתמשים')+'</h2><span class="sp"></span><button class="btn sm soft" id="nb">'+t('סניף חדש')+'</button><button class="btn sm" id="nu">'+t('חשבון חדש')+'</button></div>')+
+     '<div class="kpi" style="margin-bottom:12px"><div class="card"><b class="num">'+bs.filter(function(b){return b.active;}).length+('</b><span>'+t('סניפים פעילים')+'</span></div><div class="card"><b class="num">')+us.filter(function(u){return u.active;}).length+('</b><span>'+t('חשבונות פעילים')+'</span></div><div class="card"><b class="num">')+us.filter(function(u){return u.mustChangePassword;}).length+('</b><span>'+t('עם סיסמה זמנית')+'</span></div><div class="card"><b class="num" style="')+(noOwner?'color:var(--bad)':'')+'">'+noOwner+('</b><span>'+t('סניפים ללא חשבון זכיין')+'</span></div></div>')+
+     ('<input class="in" id="mq" placeholder="'+t('חיפוש סניף, שם או שם משתמש')+'" style="margin-bottom:12px">')+
+     '<div id="mlist">'+(free.length?('<div class="bsec" data-q="'+t('הנהלה מחסן')+'"><div class="sec">'+t('הנהלה ומחסן')+'</div><div class="cols">')+free.map(userCard).join('')+'</div></div>':'')+
+     bs.map(function(b){var l=of(b.branchId);return '<div class="bsec" data-q="'+esc(b.name.toLowerCase())+'"><div class="row" style="margin:14px 0 8px"><b style="font-size:16px">'+esc(b.name)+'</b><span class="mut num">'+esc(b.branchId)+'</span>'+'<span class="pill">'+(b.type==='company'?t('סניף חברה'):t('סניף זכיין'))+'</span>'+(b.active?'':('<span class="pill" style="color:var(--bad)">'+t('סניף לא פעיל')+'</span>'))+'<span class="sp"></span><button class="btn sm ghost" data-nb="'+esc(b.branchId)+('">'+t('חשבון לסניף')+'</button><button class="btn sm soft" data-b="')+esc(b.branchId)+('">'+t('עריכת סניף')+'</button></div><div class="cols">')+(l.map(userCard).join('')||('<div class="empty" style="padding:14px">'+t('אין חשבונות לסניף זה')+'</div>'))+'</div></div>';}).join('')+'</div>';
+    $('mq').oninput=function(){var q=this.value.trim().toLowerCase();Array.prototype.forEach.call(m.querySelectorAll('.bsec'),function(s){var hit=!q||s.dataset.q.indexOf(q)>=0,any=false;Array.prototype.forEach.call(s.querySelectorAll('.ucard'),function(c){var on=hit||c.dataset.q.indexOf(q)>=0;c.style.display=on?'':'none';if(on)any=true;});s.style.display=(hit||any)?'':'none';});};
+    var form=function(b){sheet(b?t('עריכת סניף'):t('סניף חדש'),('<div class="grid"><label class="f">'+t('שם הסניף')+'<input class="in" id="bn" value="')+esc(b?b.name:'')+'"></label><label class="f">'+t('סוג הסניף')+'<select class="in" id="bt"><option value="franchise">'+t('סניף זכיין')+'</option><option value="company"'+(b&&b.type==='company'?' selected':'')+'>'+t('סניף חברה')+'</option></select></label><p class="mut" style="margin:0">'+t('בסניף חברה העובדים שולחים הזמנות ישירות למחסן, ללא אישור זכיין. בסניף זכיין ההזמנה עוברת קודם לאישור הזכיין.')+'</p>'+(b?'<label class="chip"><input type="checkbox" id="ba"'+(b.active?' checked':'')+('> '+t('סניף פעיל')+'</label><p class="mut">'+t('מזהה הסניף')+' (')+esc(b.branchId)+(') '+t('קבוע ואינו משתנה.')+'</p>'):('<p class="mut">'+t('אחרי יצירת הסניף ייפתח טופס ליצירת חשבון הזכיין שלו.')+'</p>'))+'</div>',[[t('שמירה'),'',function(){return api('branchSave',{branchId:b&&b.branchId,name:$('bn').value,type:$('bt').value,active:b?$('ba').checked:true}).then(function(d){toast(t('נשמר'));if(b){closeSheet();return api('me',null,true).then(function(me){S.me=me;render();});}return api('me',null,true).then(function(me){S.me=me;S.allBranches=bs.concat([d.branch]);newUser(true,d.branch.branchId);});});}]]);};
+    $('nb').onclick=function(){form(null);};$('nu').onclick=function(){newUser(true);};
+    Array.prototype.forEach.call(m.querySelectorAll('[data-b]'),function(x){x.onclick=function(){form(bs.filter(function(b){return b.branchId===x.dataset.b;})[0]);};});
+    Array.prototype.forEach.call(m.querySelectorAll('[data-nb]'),function(x){x.onclick=function(){newUser(true,x.dataset.nb);};});
+    bindUsers(m,us,true);
+  },function(){m.innerHTML=('<div class="empty">'+t('אין הרשאה')+'</div>');});
+}
+function vSettings(m){
+  api('settingsGet').then(function(s){
+    m.innerHTML=('<div class="card grid" style="max-width:460px"><h2 style="margin:0">'+t('הגדרות מערכת')+'</h2><label class="f">'+t('נעילת מחירים אוטומטית (דקות ללא שימוש)')+'<input class="in num" id="s1" type="number" value="')+s.autoLockMinutes+('"></label><label class="f">'+t('התראת איחור בהכנה (שעות)')+'<input class="in num" id="s2" type="number" value="')+s.lateHours+('"></label><label class="f">'+t('העברה לארכיון לאחר (ימים)')+'<input class="in num" id="s3" type="number" value="')+s.archiveDays+('"></label><button class="btn" id="ss">'+t('שמירה')+'</button></div>');
+    $('ss').onclick=function(){api('settingsSet',{autoLockMinutes:$('s1').value,lateHours:$('s2').value,archiveDays:$('s3').value}).then(function(){toast(t('ההגדרות נשמרו'));});};});
+}
+var AN = L({LOGIN:'כניסה',LOGIN_FAILED:'ניסיון כניסה שגוי',DRAFT_CREATED:'טיוטה נוצרה',SUBMITTED_FOR_APPROVAL:'נשלחה לאישור',APPROVED_AND_SENT:'אושרה ונשלחה',SENT_TO_WAREHOUSE:'נשלחה למחסן',PENDING_EDITED:'נערכה לפני אישור',RETURNED_FOR_EDIT:'הוחזרה לעריכה',REJECTED:'נדחתה',EDITED:'עודכנה',EDITED_AFTER_PRINT:'עודכנה לאחר הדפסה',CANCELLED:'בוטלה',PRINTED:'הודפסה',CHANGE_ACKNOWLEDGED:'שינויים אושרו',READY:'מוכנה',CANCEL_ACKNOWLEDGED:'ביטול אושר במחסן',USER_CREATED:'חשבון נוצר',USER_UPDATED:'חשבון עודכן',PASSWORD_CHANGED:'סיסמה שונתה',PRICES_UNLOCKED:'מחירים נפתחו',BRANCH_SAVED:'סניף נשמר',SETTINGS_CHANGED:'הגדרות שונו',IMPORTED_FROM_OLD_APP:'התקבלה מהאפליקציה הישנה'});
+function vAudit(m){
+  api('auditLog',{}).then(function(d){m.innerHTML=('<div class="card" style="overflow:auto"><table><tr><th>'+t('זמן')+'</th><th>'+t('משתמש')+'</th><th>'+t('סניף')+'</th><th>'+t('הזמנה')+'</th><th>'+t('פעולה')+'</th><th>'+t('סטטוס')+'</th><th>'+t('גרסה')+'</th></tr>')+d.entries.map(function(a){return '<tr><td class="num">'+when(a.at)+'</td><td>'+esc(a.userName)+'</td><td>'+esc(a.branchName)+'</td><td class="num">'+esc(a.orderId)+'</td><td>'+esc(AN[a.action]||a.action)+'</td><td>'+(a.toStatus?esc((ST[a.fromStatus]||'')+' ← '+(ST[a.toStatus]||'')):'')+'</td><td class="num">'+esc(a.version)+'</td></tr>';}).join('')+'</table></div>';});
+}
+
+applyLang(load('madLang')==='ar'?'ar':'he');
+S.token=load('madTok');if(S.token)boot();else renderLogin();
+})();
+</script>
+</body>
+</html>
