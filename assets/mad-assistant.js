@@ -18,6 +18,7 @@
   function $(id) { return document.getElementById(id); }
 
   function postJson(url, body, ms) {
+    if (url === API && window.MadGuard) return window.MadGuard.post(url, body, ms || 20000);
     var ctl = window.AbortController ? new AbortController() : null;
     var t = setTimeout(function () { if (ctl) ctl.abort(); }, ms || 20000);
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined })

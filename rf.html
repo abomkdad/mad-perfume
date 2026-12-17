@@ -14,7 +14,8 @@ html,body{margin:0;background:#111827;color:#f9fafb;font-family:Arial,sans-serif
 <body>
 <div id="madBoot">⏳ جاري تحميل الصفحة...</div>
 <script src="/assets/scan/barcode-detector.js"></script>
-<script src="/assets/mad-assistant.js?v=52"></script>
+<script src="/assets/mad-guard.js?v=1"></script>
+<script src="/assets/mad-assistant.js?v=53"></script>
 <script>
 var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
     var SCAN_FORMATS = ['data_matrix', 'qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
@@ -799,8 +800,8 @@ var scanStream = null, scanTimer = null, scanDetector = null, scanBusy = false;
   var CACHE_KEY = 'madRfPageV1';
 
   function post(body) {
-    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json(); })
+    return (window.MadGuard ? window.MadGuard.post(API, body, 60000) : fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); }))
       .then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || 'خطأ بالاتصال'); return j.result; });
   }
 
