@@ -52,11 +52,13 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
 <body class="s-idle">
 <div class="app">
   <header>
-    <h1>🤖 مساعد المخزن</h1>
+    <h1 id="h1t">🤖 مساعد المخزن</h1>
+    <button id="modeBtn" type="button">📊 وضع المدير</button>
     <button id="mdl" type="button">🧠 موديل 1</button>
     <button id="clr" type="button">🗑️ مسح</button>
   </header>
   <div id="log"></div>
+  <div id="mgrHint" style="display:none;color:#c4b5fd;font-size:12.5px;padding:0 14px 4px">💡 بالأسئلة الجاهزة تحت فيها زر تحميل PDF وإكسل. للسؤال الحر، احكي بالمايك 🎤 وبيطلع الجدول تلقائي.</div>
   <div id="chips">
     <button type="button">وين X102 وكم في منه؟</button>
     <button type="button">شو في على رف B12؟</button>
@@ -86,6 +88,134 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   var API='https://script.google.com/macros/s/AKfycbyctz_KmDwfvjk3aGM5gwRbCX-msE8K8TCHHgfMRhlyoW0yQyCn0qVzvN87Bbg8WZ3BcA/exec';
   var WS='wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=';
   var $=function(i){return document.getElementById(i);};
+  // ---------- وضع المدير: إحصائيات + تحميل PDF/إكسل ----------
+  var embedMode=/[?&]embed=1/.test(location.search);
+  var qMode=(location.search.match(/[?&]mode=(wh|mgr)/)||[])[1];
+  var mode=qMode||(embedMode?'wh':(function(){try{return localStorage.getItem('waUiMode')||'mgr';}catch(e){return 'mgr';}})());
+  var WH_CHIPS_HTML=null;
+  var REPORT_LABELS={sales_stats:'إحصائيات مبيعات الفروع',stock_study:'دراسة الستوك',product_sales:'مبيعات منتج',debts:'ديون الفروع',dealer_orders:'طلبات الوكلاء',branches:'قائمة الفروع',find_orders:'طلبات الفروع',low_stock:'منتجات كميتها قليلة'};
+  var EXTRA_MGR='\nهلأ انت «مساعد المدير» للإحصائيات: ركّز حكيك على المبيعات، الستوك، الفروع، الديون، وطلبات الوكلاء. لما تجيب بيانات رقمية (إحصائيات، دراسة ستوك، مبيعات، ديون، فروع)، احكي خلاصة قصيرة وقلّه: «حطيتلك الجدول وزر تحميل PDF وإكسل تحت». ما تحتاج تعدد كل رقم لحاله.';
+  function todayStr_(){return new Date().toISOString().slice(0,10);}
+  function monthStartStr_(){var d=new Date();d.setDate(1);return d.toISOString().slice(0,10);}
+  function flattenReport_(data){
+    var sheets=[],summary=[];
+    if(data&&typeof data==='object'){
+      Object.keys(data).forEach(function(k){
+        var v=data[k];
+        if(Array.isArray(v)){
+          if(v.length&&typeof v[0]==='object')sheets.push({title:k,rows:v});
+          else if(v.length)sheets.push({title:k,rows:v.map(function(x){return {القيمة:x};})});
+        }else if(v&&typeof v==='object'){sheets.push({title:k,rows:[v]});}
+        else{summary.push({الحقل:k,القيمة:v});}
+      });
+    }
+    if(summary.length)sheets.unshift({title:'ملخص',rows:summary});
+    if(!sheets.length)sheets.push({title:'بيانات',rows:[{القيمة:JSON.stringify(data)}]});
+    return sheets;
+  }
+  function ensureXLSX_(cb){
+    if(window.XLSX)return cb();
+    var s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    s.onload=cb;s.onerror=function(){add('e','⚠️ ما قدرت أحمّل مكتبة الإكسل، جرّب لاحقاً');};
+    document.head.appendChild(s);
+  }
+  function exportExcel_(label,sheets){
+    ensureXLSX_(function(){
+      try{
+        var wb=XLSX.utils.book_new();
+        sheets.slice(0,20).forEach(function(s,i){
+          var ws=XLSX.utils.json_to_sheet(s.rows||[]);
+          var nm=String(s.title||('sheet'+i)).slice(0,28).replace(/[\[\]\*\/\\\?:]/g,' ')||('sheet'+i);
+          XLSX.utils.book_append_sheet(wb,ws,nm);
+        });
+        XLSX.writeFile(wb,String(label||'تقرير').replace(/[\\\/:*?"<>|]/g,'-')+'.xlsx');
+      }catch(e){add('e','⚠️ ما قدرت أعمل ملف الإكسل: '+esc(e.message||e));}
+    });
+  }
+  function exportPdf_(label,sheets,meta){
+    var w=window.open('','_blank');if(!w){alert('اسمح بالنوافذ المنبثقة عشان تطبع');return;}
+    var html='<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>'+esc(label)+'</title><style>body{font-family:Arial;padding:16px}h2{margin:0 0 4px}h3{margin:14px 0 6px}table{width:100%;border-collapse:collapse;margin-bottom:12px}td,th{border:1px solid #999;padding:5px 7px;text-align:center;font-size:13px}</style></head><body>';
+    html+='<h2>MAD Parfumeur — '+esc(label)+'</h2>';
+    if(meta)html+='<div>'+esc(meta)+'</div>';
+    (sheets||[]).forEach(function(s){
+      var rows=s.rows||[];if(!rows.length)return;
+      var cols=Object.keys(rows[0]);
+      html+='<h3>'+esc(s.title)+'</h3><table><tr>'+cols.map(function(c){return '<th>'+esc(c)+'</th>';}).join('')+'</tr>';
+      rows.slice(0,500).forEach(function(r){html+='<tr>'+cols.map(function(c){return '<td>'+esc(r[c])+'</td>';}).join('')+'</tr>';});
+      html+='</table>';
+    });
+    html+='<script>onload=function(){print()}<\/script></body></html>';
+    w.document.write(html);w.document.close();
+  }
+  function reportCard_(name,label,data,args){
+    var sheets=flattenReport_(data);
+    var periodTxt=(args&&args.period)?(' '+(args.period.start||'')+' ← '+(args.period.end||'')):'';
+    var d=document.createElement('div');d.className='card';
+    d.innerHTML='<b>📊 '+esc(label)+esc(periodTxt)+'</b>';
+    var prev=sheets[0];
+    if(prev&&prev.rows&&prev.rows.length){
+      var cols=Object.keys(prev.rows[0]).slice(0,5);
+      var tbl=document.createElement('table');tbl.style.cssText='width:100%;border-collapse:collapse;margin:6px 0;font-size:13px';
+      var h=document.createElement('tr');cols.forEach(function(c){var th=document.createElement('th');th.textContent=c;th.style.cssText='border:1px solid #d8c48a;padding:3px 5px';h.appendChild(th);});tbl.appendChild(h);
+      prev.rows.slice(0,6).forEach(function(r){var tr=document.createElement('tr');cols.forEach(function(c){var td=document.createElement('td');td.textContent=(r[c]==null?'':r[c]);td.style.cssText='border:1px solid #e8dcb8;padding:3px 5px';tr.appendChild(td);});tbl.appendChild(tr);});
+      d.appendChild(tbl);
+    }
+    var pdfBtn=document.createElement('button');pdfBtn.className='ok';pdfBtn.type='button';pdfBtn.textContent='⬇️ PDF';
+    pdfBtn.onclick=function(){exportPdf_(label,sheets,periodTxt);};
+    var xlBtn=document.createElement('button');xlBtn.className='act';xlBtn.type='button';xlBtn.textContent='⬇️ إكسل';
+    xlBtn.onclick=function(){exportExcel_(label,sheets);};
+    d.appendChild(pdfBtn);d.appendChild(xlBtn);
+    addEl(d);
+  }
+  function runReport_(name,args,label){
+    add('a','📊 '+esc(label||REPORT_LABELS[name]||name)+' …');
+    api({action:'assistant_tool',name:name,args:args||{}}).then(function(r){
+      if(r&&r.result)reportCard_(name,label||REPORT_LABELS[name]||name,r.result,args);
+      else add('e','⚠️ ما قدرت أجيب البيانات');
+    }).catch(function(e){add('e','⚠️ '+esc(e.message||e));});
+  }
+  function mgrChipsHtml_(){
+    return [
+      ['📊 مبيعات هالشهر',function(){runReport_('sales_stats',{period:{start:monthStartStr_(),end:todayStr_()}},'إحصائيات مبيعات الفروع — هالشهر');}],
+      ['🏬 مبيعات كل الفترة',function(){runReport_('sales_stats',{},'إحصائيات مبيعات الفروع');}],
+      ['💀 عطور ما انباعت',function(){runReport_('stock_study',{report:'dead'},'دراسة ستوك — عطور ما انباعت');}],
+      ['🔥 الأكثر مبيعاً',function(){runReport_('stock_study',{report:'top'},'دراسة ستوك — الأكثر مبيعاً');}],
+      ['🏷️ مرشحة لعروض',function(){runReport_('stock_study',{report:'offers'},'دراسة ستوك — مرشحة لعروض');}],
+      ['📋 ملخص الأقسام',function(){runReport_('stock_study',{report:'overview'},'دراسة ستوك — ملخص الأقسام');}],
+      ['⚠️ كميات قليلة',function(){runReport_('low_stock',{},'منتجات كميتها قليلة');}],
+      ['💰 ديون الفروع',function(){runReport_('debts',{},'ديون الفروع');}],
+      ['🚚 طلبات الوكلاء',function(){runReport_('dealer_orders',{},'طلبات الوكلاء');}],
+      ['🏬 قائمة الفروع',function(){runReport_('branches',{},'قائمة الفروع');}]
+    ];
+  }
+  function bindChips_(){
+    [].slice.call($('chips').querySelectorAll('button')).forEach(function(b,i){
+      if(mode==='mgr'){var fn=b.__run;if(fn)b.onclick=fn;}
+      else b.onclick=function(){sendText(b.textContent);};
+    });
+  }
+  function renderChips_(){
+    if(mode==='wh'){
+      if(WH_CHIPS_HTML==null)WH_CHIPS_HTML=$('chips').innerHTML;
+      $('chips').innerHTML=WH_CHIPS_HTML;
+    }else{
+      if(WH_CHIPS_HTML==null)WH_CHIPS_HTML=$('chips').innerHTML;
+      $('chips').innerHTML='';
+      mgrChipsHtml_().forEach(function(pair){
+        var b=document.createElement('button');b.type='button';b.textContent=pair[0];b.__run=pair[1];
+        $('chips').appendChild(b);
+      });
+    }
+    bindChips_();
+  }
+  function applyMode_(){
+    $('h1t').textContent=mode==='mgr'?'📊 مساعد المدير':'🤖 مساعد المخزن';
+    document.title=(mode==='mgr'?'📊 مساعد المدير':'🤖 مساعد المخزن')+' | MAD';
+    $('modeBtn').textContent=mode==='mgr'?'📦 وضع المخزن':'📊 وضع المدير';
+    $('mgrHint').style.display=mode==='mgr'?'':'none';
+    renderChips_();
+  }
   var hist=[];try{hist=JSON.parse(localStorage.getItem('waHistL')||'[]');}catch(e){}
   function saveHist(){try{localStorage.setItem('waHistL',JSON.stringify(hist.slice(-30)));}catch(e){}}
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -104,7 +234,9 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   function setState(s,sub){state=s;document.body.className=document.body.className.replace(/\bs-\w+/g,'').trim()+' s-'+s;
     $('status').textContent=ST[s][0];$('sub').textContent=sub||ST[s][1];$('lbl').textContent=ST[s][2];$('orb').textContent=s==='idle'?'🎤':(s==='speak'?'🔊':(s==='think'?'🔎':(s==='conn'?'⏳':'🎙️')));}
   function render(){$('log').innerHTML='';
-    if(!hist.length)add('a','أهلين 👋 أنا مساعد المخزن.\nاضغط الدائرة 🎤 واحكي معي زي مكالمة. كل الحكي بينكتب هون.\nبقدر أدورلك على منتج ورفوفه، أصلّح كميات، أنقل رفوف، أطلعلك فواتير، وأعملك إحصائيات للفروع.\nوبعمل دراسة ستوك: شو ما انباع، وين نعمل عروض، وشو نطلب. اسألني بالعربي، العبري، الإنجليزي أو التركي.');
+    if(!hist.length)add('a', mode==='mgr'
+      ? 'أهلين 👋 أنا مساعد المدير للإحصائيات.\nاسألني عن المبيعات، الستوك، الفروع، الديون أو طلبات الوكلاء — بالأسئلة الجاهزة تحت أو بالمايك 🎤 زي مكالمة.\nكل تقرير بطلع معه زر تحميل PDF وإكسل عشان تحفظه أو ترسله.'
+      : 'أهلين 👋 أنا مساعد المخزن.\nاضغط الدائرة 🎤 واحكي معي زي مكالمة. كل الحكي بينكتب هون.\nبقدر أدورلك على منتج ورفوفه، أصلّح كميات، أنقل رفوف، أطلعلك فواتير، وأعملك إحصائيات للفروع.\nوبعمل دراسة ستوك: شو ما انباع، وين نعمل عروض، وشو نطلب. اسألني بالعربي، العبري، الإنجليزي أو التركي.');
     hist.forEach(function(m){add(m.role==='user'?'u':'a',esc(m.text));});}
 
   // ---------- الصوت ----------
@@ -168,7 +300,7 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
       ws.send(JSON.stringify({setup:{
         model:'models/'+model,
         generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:cfg.voice||'Kore'}}}},
-        systemInstruction:{parts:[{text:cfg.system+EXTRA}]},
+        systemInstruction:{parts:[{text:cfg.system+EXTRA+(mode==='mgr'?EXTRA_MGR:'')}]},
         tools:[{functionDeclarations:cfg.tools}],
         inputAudioTranscription:{},outputAudioTranscription:{},
         realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:'START_SENSITIVITY_LOW',endOfSpeechSensitivity:'END_SENSITIVITY_LOW',prefixPaddingMs:300,silenceDurationMs:1400}},
@@ -210,6 +342,7 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
       return api({action:'assistant_tool',name:c.name,args:c.args||{}}).then(function(r){
         if(r.pending)pendingCard(r.pending);
         if(r.ui)uiAction(r.ui);
+        if(r.result&&REPORT_LABELS[c.name])reportCard_(c.name,REPORT_LABELS[c.name],r.result,c.args||{});
         return {id:c.id,name:c.name,response:{result:r.result}};
       }).catch(function(e){return {id:c.id,name:c.name,response:{error:String(e.message||e)}};});
     })).then(function(resps){toolsBusy=Math.max(0,toolsBusy-1);if(ws&&ws.readyState===1)ws.send(JSON.stringify({toolResponse:{functionResponses:resps}}));});
@@ -272,6 +405,13 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   [].forEach.call($('chips').querySelectorAll('button'),function(b){b.onclick=function(){sendText(b.textContent);};});
   if(/[?&]embed=1/.test(location.search)){document.body.classList.add('embed');var cx=document.createElement('button');cx.type='button';cx.textContent='✕ سكّر';cx.style.cssText='position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;z-index:99;border:0;border-radius:12px;padding:8px 14px;background:#dc2626;color:#fff;font-weight:800;font-size:15px';cx.onclick=function(){stop();try{parent.postMessage('mada-close','*');}catch(e){}};document.body.appendChild(cx);}
   document.addEventListener('visibilitychange',function(){if(document.hidden&&on)stop();});
+  $('modeBtn').onclick=function(){
+    mode=mode==='mgr'?'wh':'mgr';
+    try{if(!embedMode)localStorage.setItem('waUiMode',mode);}catch(e){}
+    applyMode_();
+    if(on){stop();start();}
+  };
+  applyMode_();
   render();setState('idle');
   window.__wa={start:start,stop:stop,state:function(){return {state:state,on:on,ready:ready,model:models[mi]};}};
 })();
