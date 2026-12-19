@@ -98,9 +98,26 @@
   <div id="loginView" class="login card">
     <h2>دخول موظف الأونلاين</h2>
     <div class="sub" style="margin-bottom:12px">تسليم الطلبيات للمندوبين وتأكيد رجوع المرتجعات</div>
+    <div id="uLogin">
+      <input id="uName" type="text" autocomplete="username" autocapitalize="off" dir="ltr" placeholder="اسم المستخدم">
+      <div style="height:8px"></div>
+      <input id="uPass" type="password" autocomplete="current-password" dir="ltr" placeholder="كلمة السر">
+      <div style="height:10px"></div>
+      <button class="btn lav" id="uLoginBtn" type="button">دخول بحسابي</button>
+      <div class="sub" style="margin-top:10px"><button type="button" id="pinMode" style="border:0;background:none;color:#7a7a7a;font:inherit;font-weight:800;text-decoration:underline">دخول بالرمز المشترك</button></div>
+    </div>
+    <div id="pinLogin" class="hide">
     <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="الرمز">
     <div style="height:10px"></div>
     <button class="btn lav" id="loginBtn" type="button">دخول</button>
+    <div class="sub" style="margin-top:8px">بالرمز المشترك ما بينحسب بونص على إعادة الإرسال — ادخل بحسابك الشخصي.</div>
+    </div>
+    <div id="pwChange" class="hide" style="margin-top:12px">
+      <div class="sub" style="margin-bottom:8px">أول دخول: اختار كلمة سر جديدة (8 أحرف على الأقل، أحرف وأرقام)</div>
+      <input id="pwNew" type="password" autocomplete="new-password" dir="ltr" placeholder="كلمة السر الجديدة">
+      <div style="height:10px"></div>
+      <button class="btn lav" id="pwBtn" type="button">حفظ وادخل</button>
+    </div>
   </div>
   <div id="appView" class="hide">
     <div class="tabs"><button type="button" class="on" data-tab="ho">📦 التسليم للمندوبين</button><button type="button" data-tab="ret">↩️ المرتجعات</button></div>
@@ -195,6 +212,29 @@
     this.disabled = false;
   });
   $('pin').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('loginBtn').click(); });
+  $('pinMode').addEventListener('click', function () { $('uLogin').classList.add('hide'); $('pinLogin').classList.remove('hide'); });
+  var pendPw = null;
+  $('uLoginBtn').addEventListener('click', async function () {
+    var u = $('uName').value.trim(), pw = $('uPass').value; if (!u || !pw) return;
+    this.disabled = true;
+    try {
+      var r = await M.api({ op: 'user_login', username: u, password: pw, ua: navigator.userAgent });
+      if (r.user && r.user.must_change) { pendPw = { token: r.token, old: pw }; $('uLogin').classList.add('hide'); $('pwChange').classList.remove('hide'); }
+      else { S.token = r.token; M.store.set(KEY, { token: r.token, name: r.user.name }); $('uPass').value = ''; show(true); loadHo(); }
+    } catch (e) { M.toast(e.message, 'err'); }
+    this.disabled = false;
+  });
+  $('uPass').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('uLoginBtn').click(); });
+  $('pwBtn').addEventListener('click', async function () {
+    if (!pendPw) return;
+    this.disabled = true;
+    try {
+      var r = await M.api({ op: 'user_pw', token: pendPw.token, old_password: pendPw.old, new_password: $('pwNew').value, ua: navigator.userAgent });
+      S.token = r.token; M.store.set(KEY, { token: r.token, name: r.user.name }); pendPw = null; $('pwNew').value = ''; $('uPass').value = '';
+      $('pwChange').classList.add('hide'); $('uLogin').classList.remove('hide'); show(true); loadHo();
+    } catch (e) { M.toast(e.message, 'err'); }
+    this.disabled = false;
+  });
   $('outBtn').addEventListener('click', logout);
   $('refBtn').addEventListener('click', function () { if ($('tab-ho').classList.contains('hide')) load(); else loadHo(); });
 
