@@ -87,7 +87,7 @@
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs || 60000) : null;
     var r, txt, j;
     try {
-      r = await fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'courier' }, SB ? { sandbox: SB } : {}, body)), signal: ctl ? ctl.signal : undefined });
+      r = await fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, SB ? { sandbox: SB } : {}, body, { action: 'courier' })), signal: ctl ? ctl.signal : undefined });
       txt = await r.text();
     } catch (e) {
       var t = new Error(e && e.message || 'fetch'); t.transport = true; t.kind = e && e.name === 'AbortError' ? 'timeout' : 'fetch'; throw t;

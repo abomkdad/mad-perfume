@@ -206,6 +206,7 @@
       var tags = Object.keys(r.rules.tag).map(function (k) { return '<tr><td><b>' + esc(k) + '</b></td><td>' + '<select data-t="' + esc(k) + '" class="tSel">' + Object.keys(CLS_AR).map(function (c) { return '<option value="' + c + '"' + (c === r.rules.tag[k] ? ' selected' : '') + '>' + esc(CLS_AR[c]) + '</option>'; }).join('') + '</select></td></tr>'; }).join('');
       $('bxSub').innerHTML = '<div class="card" style="margin:10px 0"><div class="ctitle"><h2 style="font-size:17px">🏷️ تصنيف المنتجات للبونص</h2></div>' +
         '<div class="sub">التصنيف من كتالوج المنتجات (sku + الفئة) — مش من اختيار الموظف. اللي «تصنيف مش واضح» ما بينحسب لحد ما تحدد.</div>' +
+        '<h3 style="font-size:15px">فئات الكتالوج</h3><div class="scroll" style="max-height:30vh"><table><thead><tr><th>الفئة</th><th>بتنقرأ كـ</th><th>منتجات</th><th>البونص</th></tr></thead><tbody>' + r.categories.map(function (c) { return '<tr><td>' + esc(c.category) + '</td><td>' + esc(c.label || '') + '</td><td>' + c.count + '</td><td>' + (c.label && c.label.indexOf(' / ') === -1 ? '<select class="kSel" data-c="' + esc(c.label) + '">' + Object.keys(CLS_AR).map(function (k) { return '<option value="' + k + '"' + (k === c.cls ? ' selected' : '') + '>' + esc(CLS_AR[k]) + '</option>'; }).join('') + '</select>' : '<span class="bx-st bad">' + esc(CLS_AR[c.cls] || c.cls) + '</span>') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
         '<h3 style="font-size:15px">الخطوط (GOLD / أسود / أخضر / EXTRA / XM)</h3><table><tbody>' + tags + '</tbody></table>' +
         '<h3 style="font-size:15px">منتجات بآخر ' + r.scanned + ' طلبية بحاجة لقرار (مش واضحة / خطوط / باقات)</h3><div class="scroll" style="max-height:45vh"><table><thead><tr><th>المنتج</th><th>طلبيات</th><th>كمية</th><th>ليش</th><th>التصنيف</th><th>عدد العطور (للباقة بالاسم)</th></tr></thead><tbody>' +
         r.lines.map(function (l) { return '<tr><td><b>' + esc(l.name) + '</b>' + (l.bundle ? ' <span class="pill">داخل باقة</span>' : '') + '<div class="bx-it">مثال #' + esc(l.sample) + '</div></td><td>' + l.orders + '</td><td>' + l.qty + '</td><td class="bx-it">' + esc(l.why) + '</td><td>' + sel(l.key, l.cls) + '</td><td><input type="number" min="0" max="20" class="cQty" data-k="' + esc(l.key) + '" style="width:70px" placeholder="—"></td></tr>'; }).join('') +
@@ -254,7 +255,7 @@
     if (a === 'dgo') {
       var why = $('dWhy').value.trim(); if (!why) { M.toast('اكتب السبب', 'warn'); return; }
       t.disabled = true;
-      try { await api('admin_bonus_decide', { claim_id: id, action: $('dAct').value, user_id: $('dUser').value, amount: $('dAmt').value, reason: why }); M.toast('انحفظ القرار', 'ok'); $('bxSub').innerHTML = ''; await loadBonus(); }
+      try { await api('admin_bonus_decide', { claim_id: id, decision: $('dAct').value, user_id: $('dUser').value, amount: $('dAmt').value, reason: why }); M.toast('انحفظ القرار', 'ok'); $('bxSub').innerHTML = ''; await loadBonus(); }
       catch (er) { err(er); t.disabled = false; }
       return;
     }
@@ -264,7 +265,8 @@
       var sku = {}, tag = {};
       document.querySelectorAll('.cSel').forEach(function (s) { var k = s.getAttribute('data-k'); var q = document.querySelector('.cQty[data-k="' + CSS.escape(k) + '"]'); var qv = q && Number(q.value); if (s.value !== B.classInit[k] || qv) sku[k] = s.value + (qv ? ':' + qv : ''); });
       document.querySelectorAll('.tSel').forEach(function (s) { tag[s.getAttribute('data-t')] = s.value; });
-      try { await api('admin_bonus_rules', { rules: { sku: sku, tag: tag, note: $('cNote').value || 'تصنيف منتجات' } }); M.toast('انحفظت نسخة قواعد جديدة', 'ok'); await loadBonus(); }
+      var cat = {}; document.querySelectorAll('.kSel').forEach(function (s) { cat[s.getAttribute('data-c')] = s.value; });
+      try { await api('admin_bonus_rules', { rules: { sku: sku, tag: tag, cat: cat, note: $('cNote').value || 'تصنيف منتجات' } }); M.toast('انحفظت نسخة قواعد جديدة', 'ok'); await loadBonus(); }
       catch (er) { err(er); }
       return;
     }
