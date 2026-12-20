@@ -62,6 +62,11 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   <div id="chips">
     <button type="button">وين X102 وكم في منه؟</button>
     <button type="button">شو في على رف B12؟</button>
+    <button type="button">X102 صارت كميته 40</button>
+    <button type="button">انقل A102 رجالي من E8 لـ G12</button>
+    <button type="button">غيّر اسم رف C3 لـ CD3</button>
+    <button type="button">ضيف منتج جديد</button>
+    <button type="button">احذف منتج نهائياً</button>
     <button type="button">قديش اشترى كل فرع هالشهر؟</button>
     <button type="button">شو طلبات الوكلاء المفتوحة؟</button>
     <button type="button">مين عليه ديون؟</button>
@@ -236,7 +241,7 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   function render(){$('log').innerHTML='';
     if(!hist.length)add('a', mode==='mgr'
       ? 'أهلين 👋 أنا مساعد المدير للإحصائيات.\nاسألني عن المبيعات، الستوك، الفروع، الديون أو طلبات الوكلاء — بالأسئلة الجاهزة تحت أو بالمايك 🎤 زي مكالمة.\nكل تقرير بطلع معه زر تحميل PDF وإكسل عشان تحفظه أو ترسله.'
-      : 'أهلين 👋 أنا مساعد المخزن.\nاضغط الدائرة 🎤 واحكي معي زي مكالمة. كل الحكي بينكتب هون.\nبقدر أدورلك على منتج ورفوفه، أصلّح كميات، أنقل رفوف، أطلعلك فواتير، وأعملك إحصائيات للفروع.\nوبعمل دراسة ستوك: شو ما انباع، وين نعمل عروض، وشو نطلب. اسألني بالعربي، العبري، الإنجليزي أو التركي.');
+      : 'أهلين 👋 أنا مساعد المخزن.\nاضغط الدائرة 🎤 واحكي معي زي مكالمة. كل الحكي بينكتب هون.\nبقدر أدورلك على منتج ورفوفه، أصلّح كميات، أنقل رفوف، أغيّر اسم رف، أضيف منتج جديد أو أحذفه. كل تعديل بسألك «أحفظ التغيير؟» وبتحكيلي «احفظ».\nوكمان بطلعلك فواتير، وأعملك إحصائيات للفروع.\nوبعمل دراسة ستوك: شو ما انباع، وين نعمل عروض، وشو نطلب. اسألني بالعربي، العبري، الإنجليزي أو التركي.');
     hist.forEach(function(m){add(m.role==='user'?'u':'a',esc(m.text));});}
 
   // ---------- الصوت ----------
@@ -300,8 +305,8 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
       ws.send(JSON.stringify({setup:{
         model:'models/'+model,
         generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:cfg.voice||'Kore'}}}},
-        systemInstruction:{parts:[{text:cfg.system+EXTRA+(mode==='mgr'?EXTRA_MGR:'')}]},
-        tools:[{functionDeclarations:cfg.tools}],
+        systemInstruction:{parts:[{text:cfg.system+EXTRA+EXTRA_WH+(mode==='mgr'?EXTRA_MGR:'')}]},
+        tools:[{functionDeclarations:(cfg.tools||[]).filter(function(t){return !WA_LOCAL[t.name];}).concat(WA_TOOLS)}],
         inputAudioTranscription:{},outputAudioTranscription:{},
         realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:'START_SENSITIVITY_LOW',endOfSpeechSensitivity:'END_SENSITIVITY_LOW',prefixPaddingMs:300,silenceDurationMs:1400}},
         contextWindowCompression:{slidingWindow:{}}
@@ -321,6 +326,7 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   function fail(t){stop();add('e','⚠️ '+esc(t));}
   function handle(msg){
     if(msg.setupComplete){ready=true;lastVoice=Date.now();setState('listen');
+      if(queuedText){var qt=queuedText;queuedText='';setTimeout(function(){sendText(qt);},300);}
       clearInterval(idleTimer);idleTimer=setInterval(function(){if(on&&state==='listen'&&Date.now()-lastVoice>120000){stop();add('a','سكّرت المكالمة لأنه ما في حكي. اضغط الدائرة لما تحتاجني.');}},5000);
       return;}
     var sc=msg.serverContent;
@@ -339,6 +345,8 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   function runTools(calls){
     endU();toolsBusy++;setState('think');
     Promise.all(calls.map(function(c){
+      if(WA_LOCAL[c.name])return WA_LOCAL[c.name](c.args||{}).then(function(res){return {id:c.id,name:c.name,response:{result:res}};})
+        .catch(function(e){return {id:c.id,name:c.name,response:{error:waErr(e)}};});
       return api({action:'assistant_tool',name:c.name,args:c.args||{}}).then(function(r){
         if(r.pending)pendingCard(r.pending);
         if(r.ui)uiAction(r.ui);
@@ -352,6 +360,12 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
     try{ws&&ws.close();}catch(e){}ws=null;stopMic();stopPlay();endU();endA();setState('idle');
   }
   function sendText(t){
+    // «احفظ» / «إلغاء» مكتوبة بدون مكالمة: نحفظ أو نلغي التعديل المعلّق مباشرة
+    if(!(on&&ws&&ready)&&PEND.length&&WA_SAVE_RX.test(t.trim())){add('u',esc(t));waConfirm().then(function(r){add('a',esc(r.message));}).catch(function(e){add('e','⚠️ '+esc(waErr(e)));});return;}
+    if(!(on&&ws&&ready)&&PEND.length&&WA_CANCEL_RX.test(t.trim())){add('u',esc(t));waCancel().then(function(r){add('a',esc(r.message));});return;}
+    // طلب تعديل مكتوب بدون مكالمة: نفتح المكالمة ونبعثه فيها (أدوات التعديل والحفظ بالصوت شغّالة بالمكالمة)
+    if(!on&&WA_EDIT_RX.test(t)){queuedText=t;start();return;}
+    if(on&&!ready){queuedText=t;return;}
     if(on&&ws&&ready){hist.push({role:'user',text:t});saveHist();add('u',esc(t));ws.send(JSON.stringify({realtimeInput:{text:t}}));setState('think');return;}
     // بدون مكالمة: جواب مكتوب
     hist.push({role:'user',text:t});saveHist();add('u',esc(t));setState('think','جواب مكتوب');
@@ -362,16 +376,197 @@ body.s-listen #bars i{background:#f87171}body.s-speak #bars i{background:#4ade80
   }
 
   // ---------- تعديلات وطباعة ----------
-  function pendingCard(p){
-    var d=document.createElement('div');d.className='card';d.innerHTML='<b>✏️ '+esc(p.label)+'</b>';
+  // ---------- تعديلات المخزن بالصوت: تجهيز ← «أحفظ التغيير؟» ← «احفظ» ← «عم بشتغل…» ← «تم الحفظ بنجاح» ----------
+  var queuedText='';
+  var PEND=[]; // تعديلات معلّقة (الأحدث بالآخر): {id,kind:'server'|'local',label,p|op,card}
+  var WA_SAVE_RX=/^(احفظ(ها|ه|ي|و)?|احفظ التغيير(ات)?|ايوا?\s*احفظ|نعم\s*احفظ|save|שמור|kaydet)[.!؟?\s]*$/i;
+  var WA_CANCEL_RX=/^(الغي|ألغي|الغيه|ألغيه|إلغاء|الغاء|لا تحفظ|cancel|בטל|iptal)[.!؟?\s]*$/i;
+  var WA_EDIT_RX=/(رف|رفوف|كمي|حط|حطّ|انقل|نقل|غيّر|غير|عدّل|عدل|سمّي|سمي|اسم الرف|احذف|امسح|شيل|ضيف|أضف|زيد|زيّد|منتج جديد|מדף|מלאי|תעביר|תמחק|shelf|stock|qty|rename|delete|raf|stok)/i;
+  var EXTRA_WH='\n\n=== تعديلات المخزن (مهم) ===\n'+
+    'لأي تعديل بالمخزن استعمل أدوات wh_ بس: wh_set_qty (كمية: set=تصير كذا، add=زيد/نقّص)، wh_set_shelf (رف: add زيد رف، move انقل من رف لرف، remove شيل رف، set بدّل كل الرفوف)، wh_rename_shelf (إعادة تسمية رف لكل المنتجات عليه)، wh_add_product (منتج جديد)، wh_delete_product (حذف منتج نهائي)، wh_find (شوف منتج وكميته ورفوفه).\n'+
+    'أدوات التعديل ما بتحفظ إشي، بتجهّز التعديل بس وبتطلّع كرت. بعد ما ترجع ready=true احكي التعديل بجملة قصيرة وبعدها اسأل حرفياً: «أحفظ التغيير؟» واستنى جوابه.\n'+
+    'لما يقول «احفظ» أو «آه» أو «أكيد» أو «يلا» أو save/שמור/kaydet: احكي أول جملة وحدة: «تمام، عم بشتغل على ذلك… لحظة» وبنفس الدور استدعي confirm_save. لا تحكي «تم» قبل ما يرجع confirm_save بـ ok=true. لما يرجع ok=true احكي «تم الحفظ بنجاح» وبعدها شو انحفظ بكلمتين. إذا رجع خطأ احكي الخطأ ببساطة وما تقول انحفظ.\n'+
+    'إذا قال «لا» أو «ألغي» استدعي cancel_change. إذا غيّر رأيه بالرقم أو الرف، جهّز التعديل من جديد بنفس الأداة (القديم بيتبدّل).\n'+
+    'نفس الكود ممكن يكون رجالي ونسائي (MEN/WOMEN) بصفّين: إذا الأداة رجعت need_choice اسأله أي واحد وابعت category. منتج جديد بدّه كود وفئة على الأقل، واسأل مرة وحدة عن الكمية والرف والسعر إذا ما انحكوا (مش إجباريين). الحذف نهائي: قوله هيك قبل ما تسأل «أحفظ التغيير؟». أكواد الرفوف حرف/حرفين + رقم (A12، CD3، G30).';
+  var S={type:'STRING'},N={type:'NUMBER'};
+  function T(name,desc,props,req){return {name:name,description:desc,parameters:{type:'OBJECT',properties:props,required:req||[]}};}
+  var CAT={type:'STRING',description:'MEN أو WOMEN أو NISHE أو PRESTIGE (اختياري، لازم إذا الكود مكرر)'};
+  var WA_TOOLS=[
+    T('wh_find','شوف منتج بالمخزن: كميته ورفوفه وفئته',{code:S,category:CAT},['code']),
+    T('wh_set_qty','جهّز تعديل كمية منتج (ما بيحفظ لحاله)',{code:S,category:CAT,qty:N,mode:{type:'STRING',description:'set = الكمية تصير هيك، add = زيد عليها (سالب = نقّص)'}},['code','qty']),
+    T('wh_set_shelf','جهّز تعديل رف منتج (ما بيحفظ لحاله)',{code:S,category:CAT,shelf:{type:'STRING',description:'الرف الجديد/المقصود، مثل A12 أو CD3. مع set ممكن أكثر من رف مفصولين بمسافة'},mode:{type:'STRING',description:'add | move | remove | set'},from_shelf:{type:'STRING',description:'مع move: الرف القديم'}},['code','shelf','mode']),
+    T('wh_rename_shelf','جهّز إعادة تسمية رف: كل المنتجات اللي عليه بتنتقل للاسم الجديد (ما بيحفظ لحاله)',{old_shelf:S,new_shelf:S},['old_shelf','new_shelf']),
+    T('wh_add_product','جهّز إدخال منتج جديد للشيت (ما بيحفظ لحاله)',{code:S,category:CAT,qty:N,shelf:S,price:{type:'NUMBER',description:'سعر الجملة للوكيل (C)'},site_price:{type:'NUMBER',description:'سعر الموقع (F)'},bank_price:{type:'NUMBER',description:'سعر الضفة (P)'},barcode:S},['code','category']),
+    T('wh_delete_product','جهّز حذف منتج نهائياً من الشيت (ما بيحفظ لحاله)',{code:S,category:CAT},['code']),
+    T('confirm_save','احفظ آخر تعديل معلّق بالشيت. استدعيها بس لما الموظف يقول احفظ/آه/أكيد بعد ما سألته «أحفظ التغيير؟»',{},[]),
+    T('cancel_change','ألغي آخر تعديل معلّق',{},[])
+  ];
+
+  function waErr(e){var m=String(e&&e.message||e||'خطأ');return m.replace(/^Error:\s*/,'').replace(/^WA:\s*/,'');}
+  function isWa(e){return /^(Error:\s*)?WA:/.test(String(e&&e.message||e));}
+  function rpc(fn,args){
+    var body={__madApi:'call',fn:fn,args:args||[]};
+    return (window.MadGuard?window.MadGuard.post(API,body,60000):fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(function(r){return r.json();}))
+      .then(function(j){if(!j||!j.ok)throw new Error((j&&j.error)||'خطأ بالاتصال');return j.result;});
+  }
+  // نسخة من المنتجات للعرض والتأكد قبل التعديل
+  var PR=null,PRAt=0;
+  function wnorm(s){return String(s||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();}
+  function wcat(c){var s=String(c||'').toUpperCase().trim();if(!s)return '';if(/^(W|F|נ|نس|ستات|بنات)/i.test(s))return 'WOMEN';if(/^(M|ר|رج|شباب)/i.test(s))return 'MEN';if(/^NI|نيش/i.test(s))return 'NISHE';if(/^PR|بريست/i.test(s))return 'PRESTIGE';return s;}
+  function wshelf(s){return String(s||'').toUpperCase().replace(/[\s-]+/g,'');}
+  function shelfList(raw){return String(raw||'').split(/[,،;\/|]+|\s+/).map(wshelf).filter(function(x,i,a){return x&&a.indexOf(x)===i;});}
+  function prods(force){
+    if(PR&&!force&&Date.now()-PRAt<120000)return Promise.resolve(PR);
+    return rpc('getProducts').then(function(d){PR=(d||[]).map(function(p){return {code:String(p.code||'').trim(),category:String(p.brand||p.category||'').trim(),qty:parseInt(p.stock,10)||0,shelf:String(p.shelf||'').trim()};});PRAt=Date.now();return PR;});
+  }
+  function matchP(list,code,cat){
+    var n=wnorm(code),base=n.split(' ')[0],c=wcat(cat),ex=[],lo=[];
+    list.forEach(function(p){var pc=wnorm(p.code);if(!pc)return;if(c&&wcat(p.category)!==c)return;if(pc===n)ex.push(p);else if(base&&(pc===base||pc.indexOf(base+' ')===0))lo.push(p);});
+    return ex.length?ex:lo;
+  }
+  function oneP(code,cat){
+    return prods().then(function(list){
+      var m=matchP(list,code,cat);
+      if(!m.length){var e=new Error('ما لقيت المنتج '+code+(cat?' ('+cat+')':''));e.notFound=true;throw e;}
+      if(m.length>1)return {need_choice:true,options:m.slice(0,8).map(function(p){return {code:p.code,category:p.category,qty:p.qty,shelf:p.shelf};}),say:'في أكثر من منتج بهالكود. اسأله أي واحد وابعت الكود الكامل والفئة.'};
+      return m[0];
+    });
+  }
+  function catTxt(c){c=wcat(c);return c==='MEN'?'رجالي':(c==='WOMEN'?'نسائي':(c||''));}
+  function pName(p){return p.code+(p.category?' ('+catTxt(p.category)+')':'');}
+
+  // ----- تجهيز التعديلات -----
+  function stage(op,label){
+    PEND.forEach(function(x){if(x.kind==='local'&&x.card&&!x.done)x.card.innerHTML='<b>↩️ تبدّل: '+esc(x.label)+'</b>';});
+    PEND=PEND.filter(function(x){return x.kind!=='local';});
+    var item={id:Date.now(),kind:'local',label:label,op:op};
+    item.card=waCard(item);PEND.push(item);
+    return {ready:true,change:label,ask:'احكي التعديل بجملة قصيرة واسأل: «أحفظ التغيير؟»'};
+  }
+  var WA_LOCAL={
+    wh_find:function(a){return oneP(a.code,a.category).then(function(p){if(p.need_choice)return p;return {code:p.code,category:p.category,qty:p.qty,shelves:shelfList(p.shelf)};});},
+    wh_set_qty:function(a){
+      var q=Number(a.qty),mode=a.mode==='add'?'add':'set';
+      if(isNaN(q))return Promise.reject(new Error('الكمية مش واضحة'));
+      return oneP(a.code,a.category).then(function(p){if(p.need_choice)return p;
+        var v=mode==='add'?p.qty+q:q;if(v<0)throw new Error('الكمية رح تصير بالسالب ('+v+')');
+        return stage({fn:'qty',code:p.code,category:p.category,qty:q,mode:mode,to:v},'كمية '+pName(p)+': '+p.qty+' ← '+v);});
+    },
+    wh_set_shelf:function(a){
+      var mode=String(a.mode||'add'),sh=wshelf(a.shelf),from=wshelf(a.from_shelf);
+      if(mode!=='set'&&!/^[A-Z]{1,3}\d{1,3}$/.test(sh))return Promise.reject(new Error('كود الرف مش واضح: '+(a.shelf||'')));
+      return oneP(a.code,a.category).then(function(p){if(p.need_choice)return p;
+        var l=shelfList(p.shelf),before=l.join(' ')||'بدون رف';
+        if(mode==='set')l=shelfList(a.shelf);
+        else if(mode==='remove'){if(l.indexOf(sh)<0)throw new Error(p.code+' مش على '+sh+' (رفوفه: '+before+')');l=l.filter(function(x){return x!==sh;});}
+        else if(mode==='move'){var f=from||(l.length===1?l[0]:'');if(!f)throw new Error(p.code+' على أكثر من رف ('+before+'): من أي رف ننقله؟');l=l.filter(function(x){return x!==f;});if(l.indexOf(sh)<0)l.push(sh);from=f;}
+        else{mode='add';if(l.indexOf(sh)<0)l.push(sh);}
+        var verb={add:'زيد رف',move:'نقل',remove:'شيل رف',set:'رفوف'}[mode];
+        return stage({fn:'shelf',code:p.code,category:p.category,shelf:mode==='set'?l.join(' '):sh,mode:mode,from:from,list:l},verb+' '+pName(p)+': '+before+' ← '+(l.join(' ')||'بدون رف'));});
+    },
+    wh_rename_shelf:function(a){
+      var o=wshelf(a.old_shelf),n=wshelf(a.new_shelf);
+      if(!/^[A-Z]{1,3}\d{1,3}$/.test(o)||!/^[A-Z]{1,3}\d{1,3}$/.test(n))return Promise.reject(new Error('أكواد الرفوف مش واضحة'));
+      return prods(true).then(function(list){
+        var hit=list.filter(function(p){return shelfList(p.shelf).indexOf(o)>=0;});
+        if(!hit.length)throw new Error('ما في ولا منتج على رف '+o);
+        return stage({fn:'rename',from:o,to:n,count:hit.length},'إعادة تسمية رف '+o+' ← '+n+' ('+hit.length+' منتج)');
+      });
+    },
+    wh_add_product:function(a){
+      var code=String(a.code||'').trim(),c=wcat(a.category);
+      if(!code)return Promise.reject(new Error('لازم كود المنتج'));
+      if(['MEN','WOMEN','NISHE','PRESTIGE'].indexOf(c)<0)return Promise.reject(new Error('لازم الفئة: رجالي، نسائي، نيش أو بريستيج'));
+      return prods(true).then(function(list){
+        if(list.some(function(p){return wnorm(p.code)===wnorm(code)&&wcat(p.category)===c;}))throw new Error(code+' ('+catTxt(c)+') موجود من قبل');
+        var p={code:code,category:c,qty:Number(a.qty)||0,shelf:shelfList(a.shelf).join(' '),price:a.price,site_price:a.site_price,bank_price:a.bank_price,barcode:a.barcode};
+        var bits=['كمية '+p.qty];if(p.shelf)bits.push('رف '+p.shelf);if(a.price!=null&&a.price!=='')bits.push('سعر '+a.price);
+        return stage({fn:'add',p:p},'منتج جديد '+code+' ('+catTxt(c)+') — '+bits.join('، '));
+      });
+    },
+    wh_delete_product:function(a){
+      return oneP(a.code,a.category).then(function(p){if(p.need_choice)return p;
+        return stage({fn:'delete',code:p.code,category:p.category},'🗑️ حذف نهائي: '+pName(p)+' (كمية '+p.qty+(p.shelf?'، رف '+p.shelf:'')+')');});
+    },
+    confirm_save:function(){return waConfirm();},
+    cancel_change:function(){return waCancel();}
+  };
+
+  // ----- الحفظ -----
+  function uniqueCode(code){return prods().then(function(l){return l.filter(function(p){return wnorm(p.code)===wnorm(code);}).length===1;});}
+  function needScript(){return new Error('هاد التعديل بدّه تحديث سكربت المخزن (warehouse-assistant.gs) — ما انحفظ');}
+  function runOp(op){
+    if(op.fn==='qty')return rpc('waSetQty',[op.code,op.category,op.qty,op.mode]).then(function(r){return 'كمية '+op.code+' صارت '+r.qty;})
+      .catch(function(e){if(isWa(e))throw e;return uniqueCode(op.code).then(function(u){if(!u)throw needScript();
+        return rpc('updateProductStock',[op.code,op.to]).then(function(r){var v=r&&r.stock!=null?r.stock:op.to;if(Number(v)!==op.to)throw new Error('الكمية ما انحفظت');return 'كمية '+op.code+' صارت '+v;});});});
+    if(op.fn==='shelf')return rpc('waSetShelf',[op.code,op.category,op.shelf,op.mode,op.from||'']).then(function(r){return op.code+' على '+(r.shelf||'بدون رف');})
+      .catch(function(e){if(isWa(e))throw e;return uniqueCode(op.code).then(function(u){if(!u||!op.list.length)throw needScript();
+        var v=op.list.join(' ');return rpc('updateProductShelf',[op.code,v]).then(function(r){var got=r&&r.shelf!=null?String(r.shelf):v;if(shelfList(got).join(' ')!==v)throw new Error('الرف ما انحفظ');return op.code+' على '+got;});});});
+    if(op.fn==='rename')return rpc('waRenameShelf',[op.from,op.to]).then(function(r){return 'رف '+op.from+' صار '+op.to+' ('+r.changed+' منتج)';})
+      .catch(function(e){if(isWa(e))throw e;
+        return prods(true).then(function(list){
+          var hit=list.filter(function(p){return shelfList(p.shelf).indexOf(op.from)>=0;});
+          var codes={};list.forEach(function(p){var k=wnorm(p.code);codes[k]=(codes[k]||0)+1;});
+          if(hit.some(function(p){return codes[wnorm(p.code)]>1;}))throw needScript();
+          var i=0,done=0;
+          function next(){if(i>=hit.length)return Promise.resolve();var p=hit[i++];var l=shelfList(p.shelf).map(function(x){return x===op.from?op.to:x;}).filter(function(x,k,a){return a.indexOf(x)===k;});
+            setState('think','💾 عم بحفظ… '+i+'/'+hit.length);
+            return rpc('updateProductShelf',[p.code,l.join(' ')]).then(function(){done++;return next();});}
+          return next().then(function(){return prods(true);}).then(function(l2){var left=l2.filter(function(p){return shelfList(p.shelf).indexOf(op.from)>=0;}).length;
+            if(left)throw new Error('ضل '+left+' منتج على '+op.from+' (انحفظ '+done+')');return 'رف '+op.from+' صار '+op.to+' ('+done+' منتج) — حدّث تاب «الرفوف» كمان';});
+        });});
+    if(op.fn==='add')return rpc('waAddProduct',[op.p]).then(function(r){return 'انضاف '+r.code+' ('+catTxt(r.category)+')';}).catch(function(e){if(isWa(e))throw e;throw needScript();});
+    if(op.fn==='delete')return rpc('waDeleteProduct',[op.code,op.category]).then(function(r){return 'انحذف '+r.code+' ('+catTxt(r.category)+')';}).catch(function(e){if(isWa(e))throw e;throw needScript();});
+    return Promise.reject(new Error('تعديل مش معروف'));
+  }
+  function waConfirm(){
+    var it=null;for(var i=PEND.length-1;i>=0;i--)if(!PEND[i].done){it=PEND[i];break;}
+    if(!it)return Promise.resolve({ok:false,message:'ما في تعديل مستني حفظ'});
+    if(it.busy)return Promise.resolve({ok:false,message:'عم بحفظ هلأ، لحظة'});
+    it.busy=true;setState('think','💾 عم بحفظ بالشيت…');
+    if(it.card)it.card.innerHTML='<b>⏳ عم بشتغل على ذلك… '+esc(it.label)+'</b>';
+    var job=it.kind==='server'
+      ? api({action:'assistant_apply',pending:it.p}).then(function(r){return r.message||'انحفظ';})
+      : runOp(it.op);
+    return job.then(function(msg){
+      it.done=true;PEND=PEND.filter(function(x){return x!==it;});PR=null;
+      var m='✅ تم الحفظ بنجاح — '+msg;
+      if(it.card)it.card.innerHTML='<b>'+esc(m)+'</b>';
+      hist.push({role:'model',text:m});saveHist();
+      if(on)setState(playing.length?'speak':'listen');else setState('idle');
+      return {ok:true,message:'تم الحفظ بنجاح',details:msg,say:'احكي: «تم الحفظ بنجاح» وبعدها شو انحفظ بكلمتين'};
+    }).catch(function(e){
+      it.busy=false;var m=waErr(e);
+      if(it.card){it.card.innerHTML='<b>⚠️ ما انحفظ: '+esc(m)+'</b>';waButtons(it);}
+      if(on)setState('listen');else setState('idle');
+      return {ok:false,error:m,say:'احكيله إنه ما انحفظ وليش'};
+    });
+  }
+  function waCancel(){
+    var it=null;for(var i=PEND.length-1;i>=0;i--)if(!PEND[i].done){it=PEND[i];break;}
+    if(!it)return Promise.resolve({ok:true,message:'ما في تعديل معلّق'});
+    PEND=PEND.filter(function(x){return x!==it;});
+    if(it.card)it.card.innerHTML='<b>❌ انلغى: '+esc(it.label)+'</b>';
+    hist.push({role:'model',text:'انلغى التعديل: '+it.label});saveHist();
+    return Promise.resolve({ok:true,message:'انلغى: '+it.label});
+  }
+  function waButtons(it){
     var ok=document.createElement('button');ok.className='ok';ok.textContent='💾 احفظ بالشيت';
     var no=document.createElement('button');no.className='no';no.textContent='✖ إلغاء';
-    ok.onclick=function(){ok.disabled=no.disabled=true;ok.textContent='⏳ بحفظ...';
-      api({action:'assistant_apply',pending:p}).then(function(r){d.innerHTML='<b>'+esc(r.message)+'</b>';hist.push({role:'model',text:r.message});saveHist();
-        if(on&&ws&&ready)ws.send(JSON.stringify({realtimeInput:{text:'(الموظف كبس احفظ وانحفظ: '+r.message+'. احكيله بكلمة إنه انحفظ)'}}));})
-      .catch(function(e){d.innerHTML='<b>⚠️ '+esc(e.message)+'</b>';});};
-    no.onclick=function(){d.innerHTML='<b>❌ انلغى: '+esc(p.label)+'</b>';hist.push({role:'model',text:'انلغى التعديل: '+p.label});saveHist();};
-    d.appendChild(ok);d.appendChild(no);addEl(d);
+    ok.onclick=function(){ok.disabled=no.disabled=true;
+      waConfirm().then(function(r){if(r.ok&&on&&ws&&ready)ws.send(JSON.stringify({realtimeInput:{text:'(الموظف كبس احفظ وانحفظ: '+r.details+'. احكيله «تم الحفظ بنجاح»)'}}));});};
+    no.onclick=function(){waCancel().then(function(){if(on&&ws&&ready)ws.send(JSON.stringify({realtimeInput:{text:'(الموظف كبس إلغاء، التعديل انلغى)'}}));});};
+    it.card.appendChild(ok);it.card.appendChild(no);
+  }
+  function waCard(it){
+    var d=document.createElement('div');d.className='card';
+    d.innerHTML='<b>✏️ '+esc(it.label)+'</b><div style="font-size:12.5px;opacity:.75;margin:4px 0">قول «احفظ» أو كبس الزر</div>';
+    it.card=d;waButtons(it);addEl(d);return d;
+  }
+  // تعديلات جاية من أدوات السيرفر القديمة: نفس الكرت، وبتنحفظ بـ «احفظ» كمان
+  function pendingCard(p){
+    var it={id:Date.now(),kind:'server',label:p.label,p:p};
+    PEND.push(it);waCard(it);
   }
   function money(n){return (Math.round((Number(n)||0)*100)/100).toFixed(2);}
   function printOrder(o){
