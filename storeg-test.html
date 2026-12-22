@@ -1315,16 +1315,32 @@ window.addEventListener('resize',function(){var tp=document.querySelector('.top'
 var vSettingsBase=vSettings;
 vSettings=function(m){
   vSettingsBase(m);
-  api('settingsGet',null,true).then(function(s){
-    if(S.view!=='settings')return;var box=document.createElement('div');
-    box.innerHTML='<div class="card grid" style="max-width:460px;margin-top:14px"><h2 style="margin:0">'+t('קישורים להודעות לסניפים')+'</h2><p class="mut" style="margin:0">'+t('הקישורים האלה נכנסים אוטומטית לכל הודעת חשבון שמעתיקים.')+'</p>'+
-      '<label class="f">'+t('אפליקציה לאייפון (App Store)')+'<input class="in num" id="lk1" dir="ltr" placeholder="https://" value="'+esc(s.linkIos||'')+'"></label>'+
-      '<label class="f">'+t('אפליקציה לאנדרואיד')+'<input class="in num" id="lk2" dir="ltr" placeholder="https://" value="'+esc(s.linkAndroid||'')+'"></label>'+
-      '<label class="f">'+t('כניסה מהדפדפן')+'<input class="in num" id="lk3" dir="ltr" placeholder="https://" value="'+esc(s.linkWeb||'')+'"></label>'+
-      '<button class="btn" id="lks">'+t('שמירת הקישורים')+'</button></div>';
-    m.appendChild(box.firstChild);
-    $('lks').onclick=function(){api('settingsSet',{linkIos:$('lk1').value.trim(),linkAndroid:$('lk2').value.trim(),linkWeb:$('lk3').value.trim(),requestId:rid()}).then(function(){toast(t('הקישורים נשמרו'));});};
-  },function(){});
+  var got=api('settingsGet',null,true),tries=0;
+  (function place(){
+    if(S.view!=='settings')return;
+    if(!m.querySelector('#ss')){if(++tries<150)setTimeout(place,100);return;}   // after the base card is on screen, never before
+    got.then(function(s){
+      if(S.view!=='settings'||m.querySelector('#lk1')||!m.querySelector('#ss'))return;
+      var box=document.createElement('div');
+      box.innerHTML='<div class="card grid" style="max-width:460px;margin-top:14px"><h2 style="margin:0">'+t('קישורים להודעות לסניפים')+'</h2><p class="mut" style="margin:0">'+t('הקישורים האלה נכנסים אוטומטית לכל הודעת חשבון שמעתיקים.')+'</p>'+
+        '<label class="f">'+t('אפליקציה לאייפון (App Store)')+'<input class="in num" id="lk1" dir="ltr" placeholder="https://" value="'+esc(s.linkIos||'')+'"></label>'+
+        '<label class="f">'+t('אפליקציה לאנדרואיד')+'<input class="in num" id="lk2" dir="ltr" placeholder="https://" value="'+esc(s.linkAndroid||'')+'"></label>'+
+        '<label class="f">'+t('כניסה מהדפדפן')+'<input class="in num" id="lk3" dir="ltr" placeholder="https://" value="'+esc(s.linkWeb||'')+'"></label>'+
+        '<button class="btn" id="lks">'+t('שמירת הקישורים')+'</button></div>';
+      m.appendChild(box.firstChild);
+      $('lks').onclick=function(){api('settingsSet',{linkIos:$('lk1').value.trim(),linkAndroid:$('lk2').value.trim(),linkWeb:$('lk3').value.trim(),requestId:rid()}).then(function(){toast(t('הקישורים נשמרו'));});};
+    },function(){});
+  })();
+};
+
+/** Background refresh must never wipe what someone is typing or reset an admin screen they are working in:
+    the data is kept and the screen is redrawn on the next move. */
+var refreshBase=refresh;
+refresh=function(first){
+  var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!a.closest('.sheet');
+  if(!first&&(typing||['settings','manage','team','audit'].indexOf(S.view)>=0))
+    return api('orders',null,true).then(function(d){S.orders=d.orders;S.notifs=d.notifications;},function(){});
+  return refreshBase(first);
 };
 
 applyLang(load('madLang')==='ar'?'ar':'he');
